@@ -149,6 +149,14 @@ class ShoppingListItemsCollectionOut(MealieOutModel):
     deleted_items: list[ShoppingListItemOut] = []
 
 
+class ShoppingListMissingConversionOut(MealieOutModel):
+    """A food whose unchecked items on a list cannot merge until a unit conversion exists"""
+
+    food: IngredientFoodOut
+    units: list[IngredientUnitOut | None] = []
+    """Units that have no standard data; None stands for an item without a unit"""
+
+
 class ShoppingListMultiPurposeLabelCreate(MealieModel):
     shopping_list_id: UUID4
     label_id: UUID4

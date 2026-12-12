@@ -6,7 +6,7 @@ from pydantic import UUID4
 from mealie.routes._base.base_controllers import BaseUserController
 from mealie.routes._base.controller import controller
 from mealie.routes._base.mixins import HttpRepo
-from mealie.routes._base.permissions import Perm, require
+from mealie.routes._base.permissions import Perm, not_found, require
 from mealie.routes._base.routers import MealieCrudRoute
 from mealie.schema import mapper
 from mealie.schema.recipe.recipe_ingredient import (
@@ -36,6 +36,11 @@ class IngredientFoodsController(BaseUserController):
             self.registered_exceptions,
         )
 
+    def _require_shopping_unit(self, data: IngredientFoodCreate) -> None:
+        """Answer 404 unless the shopping unit, when given, belongs to the caller's group."""
+        if data.shopping_unit_id is not None and not self.repos.ingredient_units.get_one(data.shopping_unit_id):
+            raise not_found("Unit not found.")
+
     @router.get("", response_model=IngredientFoodPagination)
     def get_all(self, q: PaginationQuery = Depends(PaginationQuery), search: str | None = None):
         response = self.repo.page_all(
@@ -49,6 +54,7 @@ class IngredientFoodsController(BaseUserController):
 
     @router.post("", response_model=IngredientFoodOut, status_code=201, dependencies=[require(Perm.GROUP_ORGANIZE)])
     def create_one(self, data: IngredientFoodCreate):
+        self._require_shopping_unit(data)
         save_data = mapper.cast(data, IngredientFoodSave, group_id=self.group_id)
         return self.mixins.create_one(save_data)
 
@@ -72,6 +78,7 @@ class IngredientFoodsController(BaseUserController):
 
     @router.put("/{item_id}", response_model=IngredientFoodOut, dependencies=[require(Perm.GROUP_ORGANIZE)])
     def update_one(self, item_id: UUID4, data: IngredientFoodCreate):
+        self._require_shopping_unit(data)
         data = mapper.cast(data, IngredientFoodSave, group_id=self.group_id)
         return self.mixins.update_one(data, item_id)
 

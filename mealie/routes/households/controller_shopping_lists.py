@@ -17,6 +17,7 @@ from mealie.schema.household.group_shopping_list import (
     ShoppingListItemsCollectionOut,
     ShoppingListItemUpdate,
     ShoppingListItemUpdateBulk,
+    ShoppingListMissingConversionOut,
     ShoppingListMultiPurposeLabelUpdate,
     ShoppingListOut,
     ShoppingListPagination,
@@ -280,6 +281,17 @@ class ShoppingListController(BaseCrudController):
         data = data or ShoppingListAddRecipeParams(recipe_increment_quantity=1)
         bulk_data = [data.cast(ShoppingListAddRecipeParamsBulk, recipe_id=recipe_id)]
         return self.add_recipe_ingredients_to_list(item_id, bulk_data)
+
+    @router.get("/{item_id}/missing-conversions", response_model=list[ShoppingListMissingConversionOut])
+    def get_missing_conversions(self, item_id: UUID4):
+        return self.service.get_missing_conversions(item_id)
+
+    @router.post("/{item_id}/consolidate", response_model=ShoppingListOut)
+    def consolidate_list(self, item_id: UUID4):
+        shopping_list, items = self.service.consolidate_list(item_id)
+
+        publish_list_item_events(self.publish_event, items)
+        return shopping_list
 
     @router.post("/{item_id}/recipe/{recipe_id}/delete", response_model=ShoppingListOut)
     def remove_recipe_ingredients_from_list(

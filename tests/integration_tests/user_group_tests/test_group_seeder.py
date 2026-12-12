@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from mealie.schema.recipe.recipe_food_unit_conversion import FoodUnitConversionSave
 from mealie.schema.response.pagination import PaginationQuery
 from tests.utils import api_routes
 from tests.utils.fixture_schemas import TestUser
@@ -111,3 +112,62 @@ def test_seed_units(api_client: TestClient, unique_user: TestUser):
         assert unit.standard_unit == "cup"
 
     assert pint_found
+
+
+def _seed_foods_and_units(api_client: TestClient, user: TestUser) -> None:
+    for route in (api_routes.groups_seeders_foods, api_routes.groups_seeders_units):
+        assert api_client.post(route, json={"locale": LOCALE}, headers=user.token).status_code == 200
+
+
+def _conversion_names(user: TestUser) -> list[tuple[str, str | None, float]]:
+    """Each conversion as (food name, unit name or None for a piece, standard quantity)"""
+    food_names = {food.id: food.name for food in user.repos.ingredient_foods.get_all()}
+    unit_names = {unit.id: unit.name for unit in user.repos.ingredient_units.get_all()}
+    return [
+        (food_names[c.food_id], unit_names[c.unit_id] if c.unit_id else None, c.standard_quantity)
+        for c in user.repos.food_unit_conversions.get_all()
+    ]
+
+
+def test_seed_food_unit_conversions(api_client: TestClient, unique_user_fn_scoped: TestUser):
+    _seed_foods_and_units(api_client, unique_user_fn_scoped)
+
+    resp = api_client.post(
+        api_routes.groups_seeders_food_unit_conversions, json={"locale": LOCALE}, headers=unique_user_fn_scoped.token
+    )
+    assert resp.status_code == 200
+
+    conversions = _conversion_names(unique_user_fn_scoped)
+    assert ("garlic", "clove", 5) in conversions
+    assert ("onion", None, 150) in conversions
+
+
+def test_seed_food_unit_conversions_twice_creates_no_duplicates(
+    api_client: TestClient, unique_user_fn_scoped: TestUser
+):
+    _seed_foods_and_units(api_client, unique_user_fn_scoped)
+    route = api_routes.groups_seeders_food_unit_conversions
+
+    api_client.post(route, json={"locale": LOCALE}, headers=unique_user_fn_scoped.token)
+    first = _conversion_names(unique_user_fn_scoped)
+    api_client.post(route, json={"locale": LOCALE}, headers=unique_user_fn_scoped.token)
+
+    assert first
+    assert len(_conversion_names(unique_user_fn_scoped)) == len(first)
+
+
+def test_seed_food_unit_conversions_keeps_existing_value(api_client: TestClient, unique_user_fn_scoped: TestUser):
+    user = unique_user_fn_scoped
+    _seed_foods_and_units(api_client, user)
+    garlic = next(food for food in user.repos.ingredient_foods.get_all() if food.name == "garlic")
+    clove = next(unit for unit in user.repos.ingredient_units.get_all() if unit.name == "clove")
+    user.repos.food_unit_conversions.create(
+        FoodUnitConversionSave(
+            group_id=user.group_id, food_id=garlic.id, unit_id=clove.id, standard_quantity=7, standard_unit="gram"
+        )
+    )
+
+    api_client.post(api_routes.groups_seeders_food_unit_conversions, json={"locale": LOCALE}, headers=user.token)
+
+    garlic_clove = [c for c in _conversion_names(user) if c[:2] == ("garlic", "clove")]
+    assert garlic_clove == [("garlic", "clove", 7)]

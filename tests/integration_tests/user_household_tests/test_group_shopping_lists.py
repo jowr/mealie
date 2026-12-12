@@ -9,6 +9,7 @@ from mealie.schema.household.group_shopping_list import (
     ShoppingListItemUpdate,
     ShoppingListItemUpdateBulk,
     ShoppingListOut,
+    ShoppingListSave,
 )
 from mealie.schema.recipe.recipe import RecipeDraft, RecipeOut
 from mealie.schema.recipe.recipe_food_unit_conversion import FoodUnitConversionSave
@@ -1943,3 +1944,164 @@ def test_shopping_list_item_update_without_recipe_refs_keeps_them(
 
     # an explicit empty list still clears the refs
     assert update_item(False, recipeReferences=[])["recipeReferences"] == []
+
+
+def _food_with_piece_conversion(user: TestUser):
+    """A food where one piece is 150 gram, and the gram unit"""
+    food = user.repos.ingredient_foods.create(IngredientFoodSave(name=random_string(10), group_id=user.group_id))
+    gram = user.repos.ingredient_units.create(
+        IngredientUnitSave(name=random_string(10), group_id=user.group_id, standard_quantity=1, standard_unit="gram")
+    )
+    user.repos.food_unit_conversions.create(
+        FoodUnitConversionSave(
+            food_id=food.id, unit_id=None, standard_quantity=150, standard_unit="gram", group_id=user.group_id
+        )
+    )
+    return food, gram
+
+
+def _add_recipe_to_list(api_client: TestClient, user: TestUser, list_id, recipe_id, increment: float = 1) -> dict:
+    data = [ShoppingListAddRecipeParamsBulk(recipe_id=recipe_id, recipe_increment_quantity=increment).model_dump()]
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe(list_id), json=utils.jsonify(data), headers=user.token
+    )
+    return utils.assert_deserialize(response, 200)
+
+
+def test_shopping_list_recipe_piece_and_gram_merge_into_pieces(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    food, gram = _food_with_piece_conversion(unique_user)
+    recipe = _create_recipe(
+        unique_user,
+        [
+            RecipeIngredient(food=food, unit=None, quantity=2),
+            RecipeIngredient(food=food, unit=gram, quantity=300),
+        ],
+    )
+
+    items = _add_recipe_to_list(api_client, unique_user, shopping_list.id, recipe.id)["listItems"]
+
+    assert len(items) == 1
+    assert items[0]["quantity"] == pytest.approx(4)
+    assert items[0]["unitId"] is None
+
+
+def test_shopping_list_recipe_piece_uses_shopping_unit_and_removes_cleanly(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    food, gram = _food_with_piece_conversion(unique_user)
+    api_client.put(
+        api_routes.foods_item_id(food.id),
+        json={"name": food.name, "shoppingUnitId": str(gram.id)},
+        headers=unique_user.token,
+    )
+    recipe = _create_recipe(unique_user, [RecipeIngredient(food=food, unit=None, quantity=2)])
+
+    items = _add_recipe_to_list(api_client, unique_user, shopping_list.id, recipe.id, increment=2)["listItems"]
+    assert len(items) == 1
+    assert items[0]["quantity"] == pytest.approx(600)
+    assert items[0]["unitId"] == str(gram.id)
+
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe_recipe_id_delete(shopping_list.id, recipe.id),
+        json={"recipeDecrementQuantity": 2},
+        headers=unique_user.token,
+    )
+    assert utils.assert_deserialize(response, 200)["listItems"] == []
+
+
+def _garlic_without_conversion(user: TestUser):
+    """A food with a clove unit that has no standard data, and a gram unit; no conversion between them"""
+    food = user.repos.ingredient_foods.create(IngredientFoodSave(name=random_string(10), group_id=user.group_id))
+    clove = user.repos.ingredient_units.create(IngredientUnitSave(name=random_string(10), group_id=user.group_id))
+    gram = user.repos.ingredient_units.create(
+        IngredientUnitSave(name=random_string(10), group_id=user.group_id, standard_quantity=1, standard_unit="gram")
+    )
+    return food, clove, gram
+
+
+def _create_list_items(api_client: TestClient, user: TestUser, items: list[dict]) -> None:
+    response = api_client.post(api_routes.households_shopping_items_create_bulk, json=items, headers=user.token)
+    assert response.status_code == 201
+
+
+def test_missing_conversions_reports_food_with_units_that_do_not_merge(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    garlic, clove, gram = _garlic_without_conversion(unique_user)
+    single = unique_user.repos.ingredient_foods.create(
+        IngredientFoodSave(name=random_string(10), group_id=unique_user.group_id)
+    )
+    _create_list_items(
+        api_client,
+        unique_user,
+        [
+            {"shoppingListId": str(shopping_list.id), "foodId": str(garlic.id), "unitId": str(clove.id), "quantity": 2},
+            {"shoppingListId": str(shopping_list.id), "foodId": str(garlic.id), "unitId": str(gram.id), "quantity": 10},
+            {"shoppingListId": str(shopping_list.id), "foodId": str(single.id), "quantity": 1},
+        ],
+    )
+
+    response = api_client.get(
+        api_routes.households_shopping_lists_item_id_missing_conversions(shopping_list.id), headers=unique_user.token
+    )
+    assert response.status_code == 200
+    missing = response.json()
+
+    # garlic is reported with the clove unit only, since gram already has standard data; the single item is not
+    assert len(missing) == 1
+    assert missing[0]["food"]["id"] == str(garlic.id)
+    assert [unit["id"] for unit in missing[0]["units"]] == [str(clove.id)]
+
+
+def test_consolidate_merges_items_once_conversion_exists(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    garlic, clove, gram = _garlic_without_conversion(unique_user)
+    _create_list_items(
+        api_client,
+        unique_user,
+        [
+            {"shoppingListId": str(shopping_list.id), "foodId": str(garlic.id), "unitId": str(clove.id), "quantity": 2},
+            {"shoppingListId": str(shopping_list.id), "foodId": str(garlic.id), "unitId": str(gram.id), "quantity": 10},
+        ],
+    )
+    conversion = {"foodId": str(garlic.id), "unitId": str(clove.id), "standardQuantity": 5, "standardUnit": "gram"}
+    assert (
+        api_client.post(api_routes.food_unit_conversions, json=conversion, headers=unique_user.token).status_code == 201
+    )
+
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_consolidate(shopping_list.id), headers=unique_user.token
+    )
+    assert response.status_code == 200
+    items = response.json()["listItems"]
+
+    # 10 gram is 2 clove at 5 gram each, so the list has one garlic item of 4 clove
+    assert len(items) == 1
+    assert items[0]["quantity"] == pytest.approx(4)
+    assert items[0]["unitId"] == str(clove.id)
+
+    response = api_client.get(
+        api_routes.households_shopping_lists_item_id_missing_conversions(shopping_list.id), headers=unique_user.token
+    )
+    assert response.json() == []
+
+
+def test_missing_conversions_and_consolidate_hide_other_household_lists(
+    api_client: TestClient, unique_user: TestUser, h2_user: TestUser
+):
+    other_list = h2_user.repos.group_shopping_lists.create(
+        ShoppingListSave(name=random_string(10), group_id=h2_user.group_id, user_id=h2_user.user_id)
+    )
+
+    response = api_client.get(
+        api_routes.households_shopping_lists_item_id_missing_conversions(other_list.id), headers=unique_user.token
+    )
+    assert response.status_code == 404
+
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_consolidate(other_list.id), headers=unique_user.token
+    )
+    assert response.status_code == 404
