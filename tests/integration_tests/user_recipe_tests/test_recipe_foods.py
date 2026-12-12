@@ -132,6 +132,10 @@ def test_set_and_clear_shopping_unit(api_client: TestClient, unique_user: TestUs
     assert response.json()["shoppingUnitId"] == unit["id"]
     assert api_client.get(url, headers=unique_user.token).json()["shoppingUnitId"] == unit["id"]
 
+    # a client that does not send the field keeps it
+    response = api_client.put(url, json={"name": random_string()}, headers=unique_user.token)
+    assert response.json()["shoppingUnitId"] == unit["id"]
+
     response = api_client.put(url, json={"name": food["name"], "shoppingUnitId": None}, headers=unique_user.token)
     assert response.status_code == 200
     assert response.json()["shoppingUnitId"] is None
@@ -158,7 +162,9 @@ def test_deleting_shopping_unit_leaves_food_usable(
     api_client.put(url, json={"name": food["name"], "shoppingUnitId": unit["id"]}, headers=unique_user.token)
 
     assert api_client.delete(api_routes.units_item_id(unit["id"]), headers=unique_user.token).status_code == 200
-    assert api_client.get(url, headers=unique_user.token).status_code == 200
+    stored = api_client.get(url, headers=unique_user.token).json()
+    assert stored["shoppingUnitId"] is None
+    assert api_client.put(url, json=stored, headers=unique_user.token).status_code == 200
 
     item = {"shoppingListId": str(shopping_list.id), "foodId": food["id"], "quantity": 1}
     response = api_client.post(api_routes.households_shopping_items_create_bulk, json=[item], headers=unique_user.token)
