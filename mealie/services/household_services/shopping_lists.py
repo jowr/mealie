@@ -2,7 +2,7 @@ from collections.abc import Iterable
 from typing import cast
 
 from pydantic import UUID4, BaseModel
-from sqlalchemy import select
+from sqlalchemy import CursorResult, delete, select
 
 from mealie.core.exceptions import UnexpectedNone
 from mealie.db.models.household.shopping_list import ShoppingListMealReference
@@ -95,6 +95,8 @@ class ShoppingListService:
 
     def _unit_of(self, item: ShoppingListItemBase) -> IngredientUnitOut | IngredientUnitCreate | None:
         """Return the item's unit, with the standard data of the food's conversion for that unit if one exists."""
+        # The conversion replaces the unit's own standard data. The cost: with flour + cup = 120 gram, cups and
+        # milliliters of flour no longer merge, until flour + milliliter also has a conversion.
         unit = item.unit or (self.data_matcher.units_by_id.get(item.unit_id) if item.unit_id else None)
         # a unit without id, or an id without unit, is not a piece and has no conversion to look up
         if not item.food_id or (unit and not unit.id) or (unit is None and item.unit_id):
@@ -844,7 +846,7 @@ class ShoppingListService:
 
                 # Set Reference Scale
                 ref.recipe_scale -= recipe_decrement
-                if ref.recipe_scale <= SCALE_TOLERANCE:
+                if ref.recipe_scale <= 0:
                     item.recipe_references.remove(ref)
 
                 found = True
@@ -852,7 +854,7 @@ class ShoppingListService:
 
             if found:
                 # unit conversion can leave a tiny float remainder
-                if abs(item.quantity) < QUANTITY_TOLERANCE:
+                if abs(item.quantity) < 1e-9:
                     item.quantity = 0
 
                 # only remove a 0 quantity item if we removed its last recipe reference
@@ -1001,6 +1003,14 @@ class ShoppingListService:
         row = self.repos.session.get_one(ShoppingListMealReference, reference_id)
         contributions = MealContributions.model_validate(row.contributions)
 
+        # delete the reference first: of two requests at the same time only one deletes the row, the other one
+        # waits for the first commit and then stops here, so the contributions are not taken off twice
+        result = self.repos.session.execute(
+            delete(ShoppingListMealReference).where(ShoppingListMealReference.id == reference_id)
+        )
+        if cast(CursorResult, result).rowcount != 1:
+            raise not_found()
+
         items = self._unchecked_items(list_id)
         touched: dict[UUID4, ShoppingListItemOut] = {}
         for contribution in contributions.items:
@@ -1041,7 +1051,7 @@ class ShoppingListService:
         self._lower_list_recipe_references(list_id, [(r.recipe_id, r.scale) for r in contributions.recipes])
         # a recipe added on its own keeps a list-level reference that no item may refer to any more
         self.remove_unused_recipe_references(list_id)
-        self.list_meal_refs.delete(reference_id)
+        self.repos.session.commit()
 
         return (
             cast(ShoppingListOut, self.shopping_lists.get_one(list_id)),

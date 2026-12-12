@@ -175,8 +175,8 @@ function move(index: number, step: number) {
   if (target < 0 || target >= items.value.length) {
     return;
   }
-  const [moved] = items.value.splice(index, 1);
-  items.value.splice(target, 0, moved);
+  const moved = items.value.splice(index, 1);
+  items.value.splice(target, 0, ...moved);
 }
 
 async function save() {
