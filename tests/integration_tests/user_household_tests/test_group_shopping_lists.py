@@ -11,6 +11,7 @@ from mealie.schema.household.group_shopping_list import (
     ShoppingListOut,
 )
 from mealie.schema.recipe.recipe import RecipeDraft, RecipeOut
+from mealie.schema.recipe.recipe_food_unit_conversion import FoodUnitConversionSave
 from mealie.schema.recipe.recipe_ingredient import IngredientFoodSave, IngredientUnitSave, RecipeIngredient
 from tests import utils
 from tests.utils import api_routes
@@ -936,6 +937,95 @@ def test_shopping_list_add_recipe_repeated_ingredient_in_different_units(
         headers=unique_user.token,
     )
     assert utils.assert_deserialize(response, 200)["listItems"] == []
+
+
+def _garlic_with_clove_conversion(user: TestUser):
+    """Create a food, a clove unit without standard data, a gram unit and the conversion 1 clove = 5 gram"""
+    database = user.repos
+    food = database.ingredient_foods.create(IngredientFoodSave(name=random_string(10), group_id=user.group_id))
+    clove = database.ingredient_units.create(IngredientUnitSave(name=random_string(10), group_id=user.group_id))
+    gram = database.ingredient_units.create(
+        IngredientUnitSave(name=random_string(10), group_id=user.group_id, standard_quantity=1, standard_unit="gram")
+    )
+    database.food_unit_conversions.create(
+        FoodUnitConversionSave(
+            food_id=food.id, unit_id=clove.id, standard_quantity=5, standard_unit="gram", group_id=user.group_id
+        )
+    )
+    return food, clove, gram
+
+
+def _create_recipe(user: TestUser, ingredients: list[RecipeIngredient]) -> RecipeOut:
+    return user.repos.recipes.create(
+        RecipeDraft(name=random_string(10), user_id=user.user_id, group_id=user.group_id, recipe_ingredient=ingredients)
+    )
+
+
+def test_shopping_list_add_recipe_with_food_unit_conversion_in_one_recipe(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    food, clove, gram = _garlic_with_clove_conversion(unique_user)
+    recipe = _create_recipe(
+        unique_user,
+        [
+            RecipeIngredient(food=food, unit=clove, quantity=2),
+            RecipeIngredient(food=food, unit=gram, quantity=10),
+        ],
+    )
+
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe(shopping_list.id),
+        json=utils.jsonify(
+            [ShoppingListAddRecipeParamsBulk(recipe_id=recipe.id, recipe_increment_quantity=2).model_dump()]
+        ),
+        headers=unique_user.token,
+    )
+    items = utils.assert_deserialize(response, 200)["listItems"]
+
+    # per recipe: 2 clove + 10 gram at 5 gram per clove = 4 clove, added twice
+    assert len(items) == 1
+    assert items[0]["unitId"] == str(clove.id)
+    assert items[0]["quantity"] == pytest.approx(8)
+    assert items[0]["recipeReferences"][0]["recipeQuantity"] == pytest.approx(4)
+    assert items[0]["recipeReferences"][0]["recipeScale"] == 2
+
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe_recipe_id_delete(shopping_list.id, recipe.id),
+        json={"recipeDecrementQuantity": 2},
+        headers=unique_user.token,
+    )
+    assert utils.assert_deserialize(response, 200)["listItems"] == []
+
+
+@pytest.mark.parametrize("removed", [0, 1])
+def test_shopping_list_remove_recipe_merged_by_food_unit_conversion(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut, removed: int
+):
+    food, clove, gram = _garlic_with_clove_conversion(unique_user)
+    recipes = [
+        _create_recipe(unique_user, [RecipeIngredient(food=food, unit=clove, quantity=2)]),
+        _create_recipe(unique_user, [RecipeIngredient(food=food, unit=gram, quantity=30)]),
+    ]
+
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe(shopping_list.id),
+        json=utils.jsonify([ShoppingListAddRecipeParamsBulk(recipe_id=recipe.id).model_dump() for recipe in recipes]),
+        headers=unique_user.token,
+    )
+    items = utils.assert_deserialize(response, 200)["listItems"]
+    assert len(items) == 1
+    assert items[0]["unitId"] == str(clove.id)
+    assert items[0]["quantity"] == pytest.approx(8)
+
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe_recipe_id_delete(shopping_list.id, recipes[removed].id),
+        headers=unique_user.token,
+    )
+    items = utils.assert_deserialize(response, 200)["listItems"]
+
+    # only the other recipe's share remains, 2 clove or 30 gram = 6 clove
+    assert len(items) == 1
+    assert items[0]["quantity"] == pytest.approx((6, 2)[removed])
 
 
 def test_shopping_lists_add_recipe_with_merge(

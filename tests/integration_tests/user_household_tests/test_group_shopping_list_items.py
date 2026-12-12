@@ -676,6 +676,79 @@ def test_shopping_list_merge_standard_unit(
     assert item_out["quantity"] == (list_item_1_data["quantity"] + (list_item_2_data["quantity"] * 2)) / 2
 
 
+def _create_conversion_units(api_client: TestClient, user: TestUser) -> tuple[IngredientUnitOut, IngredientUnitOut]:
+    """Create a clove unit without standard data and a gram unit of 1 gram"""
+    clove_out = api_client.post(api_routes.units, json={"name": random_string()}, headers=user.token)
+    gram_data = {"name": random_string(), "standardQuantity": 1, "standardUnit": "gram"}
+    gram_out = api_client.post(api_routes.units, json=gram_data, headers=user.token)
+    return IngredientUnitOut.model_validate(clove_out.json()), IngredientUnitOut.model_validate(gram_out.json())
+
+
+def _create_food(api_client: TestClient, user: TestUser) -> str:
+    response = api_client.post(api_routes.foods, json={"name": random_string()}, headers=user.token)
+    return response.json()["id"]
+
+
+def _create_conversion(api_client: TestClient, user: TestUser, food_id: str, unit_id: UUID4) -> None:
+    data = {"foodId": food_id, "unitId": str(unit_id), "standardQuantity": 5, "standardUnit": "gram"}
+    response = api_client.post(api_routes.food_unit_conversions, json=data, headers=user.token)
+    assert response.status_code == 201
+
+
+def _add_clove_and_gram_items(
+    api_client: TestClient,
+    user: TestUser,
+    shopping_list: ShoppingListOut,
+    food_id: str,
+    clove: IngredientUnitOut,
+    gram: IngredientUnitOut,
+) -> list[dict]:
+    """Add 2 clove and 10 gram of one food in a single bulk call and return the created items"""
+    items = [
+        create_item(shopping_list.id, food_id=food_id, unit_id=str(clove.id), quantity=2),
+        create_item(shopping_list.id, food_id=food_id, unit_id=str(gram.id), quantity=10),
+    ]
+    response = api_client.post(api_routes.households_shopping_items_create_bulk, json=items, headers=user.token)
+    return utils.assert_deserialize(response, 201)["createdItems"]
+
+
+def test_shopping_list_merge_food_unit_conversion(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    clove, gram = _create_conversion_units(api_client, unique_user)
+    food_id = _create_food(api_client, unique_user)
+    _create_conversion(api_client, unique_user, food_id, clove.id)
+
+    created = _add_clove_and_gram_items(api_client, unique_user, shopping_list, food_id, clove, gram)
+
+    # 10 gram is 2 clove at 5 gram each, and the larger unit (clove) is kept
+    assert len(created) == 1
+    assert created[0]["unitId"] == str(clove.id)
+    assert created[0]["quantity"] == 4
+
+
+def test_shopping_list_no_merge_without_food_unit_conversion(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    clove, gram = _create_conversion_units(api_client, unique_user)
+    food_id = _create_food(api_client, unique_user)
+
+    created = _add_clove_and_gram_items(api_client, unique_user, shopping_list, food_id, clove, gram)
+    assert len(created) == 2
+
+
+def test_shopping_list_food_unit_conversion_of_other_food_is_ignored(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    clove, gram = _create_conversion_units(api_client, unique_user)
+    food_id = _create_food(api_client, unique_user)
+    other_food_id = _create_food(api_client, unique_user)
+    _create_conversion(api_client, unique_user, other_food_id, clove.id)
+
+    created = _add_clove_and_gram_items(api_client, unique_user, shopping_list, food_id, clove, gram)
+    assert len(created) == 2
+
+
 def test_shopping_list_merge_standard_unit_different_foods(
     api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
 ):
