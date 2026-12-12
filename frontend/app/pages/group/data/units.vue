@@ -160,7 +160,7 @@ import RecipeDataAliasManagerDialog from "~/components/Domain/Recipe/RecipeDataA
 import { validators } from "~/composables/use-validators";
 import { useUserApi } from "~/composables/api";
 import type { IngredientUnitCreate, IngredientUnitOut, IngredientUnitAlias } from "~/lib/api/types/recipe";
-import type { StandardizedUnitType } from "~/lib/api/types/non-generated";
+import { useStandardUnitOptions } from "~/composables/use-standard-unit-options";
 import { useLocales } from "~/composables/use-locales";
 import { normalizeFilter } from "~/composables/use-utils";
 import { useUnitStore } from "~/composables/store";
@@ -244,10 +244,7 @@ const { store: unitStore, actions: unitActions } = useUnitStore();
 
 // ============================================================
 // Form items (shared)
-type StandardizedUnitTypeOption = {
-  text: string;
-  value: StandardizedUnitType;
-};
+const standardUnitOptions = useStandardUnitOptions();
 
 const formItems = computed<AutoFormItems>(() => [
   {
@@ -298,40 +295,7 @@ const formItems = computed<AutoFormItems>(() => [
     varName: "standardUnit",
     type: fieldTypes.SELECT,
     selectReturnValue: "value",
-    options: [
-      {
-        text: i18n.t("data-pages.units.standard-unit-labels.fluid-ounce"),
-        value: "fluid_ounce",
-      },
-      {
-        text: i18n.t("data-pages.units.standard-unit-labels.cup"),
-        value: "cup",
-      },
-      {
-        text: i18n.t("data-pages.units.standard-unit-labels.ounce"),
-        value: "ounce",
-      },
-      {
-        text: i18n.t("data-pages.units.standard-unit-labels.pound"),
-        value: "pound",
-      },
-      {
-        text: i18n.t("data-pages.units.standard-unit-labels.milliliter"),
-        value: "milliliter",
-      },
-      {
-        text: i18n.t("data-pages.units.standard-unit-labels.liter"),
-        value: "liter",
-      },
-      {
-        text: i18n.t("data-pages.units.standard-unit-labels.gram"),
-        value: "gram",
-      },
-      {
-        text: i18n.t("data-pages.units.standard-unit-labels.kilogram"),
-        value: "kilogram",
-      },
-    ] as StandardizedUnitTypeOption[],
+    options: standardUnitOptions.value,
   },
   {
     section: i18n.t("general.settings"),

@@ -1,0 +1,149 @@
+import type {
+  IngredientFoodOut,
+  IngredientUnitOut,
+  ShoppingListMissingConversionOut,
+  ShoppingListOut,
+} from "~/lib/api/types/household";
+import type { StandardizedUnitType } from "~/lib/api/types/non-generated";
+import { useUserApi } from "~/composables/api";
+
+export interface ConversionQuestion {
+  food: IngredientFoodOut;
+  unit: IngredientUnitOut | null;
+}
+
+// a null unit means one piece of the food
+function questionKey(question: ConversionQuestion) {
+  return `${question.food.id}:${question.unit?.id ?? ""}`;
+}
+
+/**
+ * Composable for asking the user how much a unit of a food is, so items in
+ * units that do not convert can be combined on the list. An answer is stored
+ * as a food unit conversion, so the same question is never asked again.
+ */
+export function useShoppingListConversions(
+  shoppingList: Ref<ShoppingListOut | null>,
+  refresh: () => void | Promise<void>,
+) {
+  const userApi = useUserApi();
+
+  const missing = ref<ShoppingListMissingConversionOut[]>([]);
+  const skipped = ref(new Set<string>());
+  const bannerDismissed = ref(false);
+
+  // everything that could still be asked, in the order the backend lists it
+  const pendingQuestions = computed<ConversionQuestion[]>(() =>
+    missing.value
+      .flatMap(entry => entry.units.map(unit => ({ food: entry.food, unit })))
+      .filter(question => !skipped.value.has(questionKey(question))),
+  );
+  const showBanner = computed(() => !bannerDismissed.value && pendingQuestions.value.length > 0);
+
+  async function fetchMissing() {
+    if (!shoppingList.value) {
+      return;
+    }
+    const { data } = await userApi.shopping.lists.getMissingConversions(shoppingList.value.id);
+    missing.value = data ?? [];
+  }
+
+  // Ask again only when the unchecked items change (food or unit added, removed, checked),
+  // not on every poll of the list.
+  const itemsKey = computed(() =>
+    (shoppingList.value?.listItems ?? [])
+      .filter(item => !item.checked)
+      .map(item => `${item.id}:${item.foodId}:${item.unitId}`)
+      .join(","),
+  );
+  watch(itemsKey, fetchMissing, { immediate: true });
+
+  // The dialog walks through a copy of the questions, so a refetch in the background
+  // cannot change the question under the user's hands.
+  const dialog = ref(false);
+  const questions = ref<ConversionQuestion[]>([]);
+  const step = ref(0);
+  const answered = ref(0);
+  const quantity = ref<number | null>(null);
+  const standardUnit = ref<StandardizedUnitType>("gram");
+
+  const current = computed(() => questions.value[step.value] ?? null);
+  const canSave = computed(() => !!current.value && !!quantity.value && quantity.value > 0);
+
+  function openDialog() {
+    questions.value = [...pendingQuestions.value];
+    step.value = 0;
+    answered.value = 0;
+    quantity.value = null;
+    standardUnit.value = "gram";
+    dialog.value = questions.value.length > 0;
+  }
+
+  async function finishDialog() {
+    dialog.value = false;
+    if (answered.value === 0) {
+      return;
+    }
+    answered.value = 0;
+
+    // the request fails with an alert, and the list is refreshed either way
+    await userApi.shopping.lists.consolidate(shoppingList.value!.id);
+    await refresh();
+    await fetchMissing();
+  }
+
+  async function nextQuestion() {
+    step.value += 1;
+    quantity.value = null;
+    standardUnit.value = "gram";
+    if (step.value >= questions.value.length) {
+      await finishDialog();
+    }
+  }
+
+  async function saveAnswer() {
+    if (!current.value || !canSave.value) {
+      return;
+    }
+
+    const { data } = await userApi.foodUnitConversions.createOne({
+      foodId: current.value.food.id,
+      unitId: current.value.unit?.id ?? null,
+      standardQuantity: quantity.value!,
+      standardUnit: standardUnit.value,
+    });
+
+    // on an error the alert is already shown and the question stays open
+    if (!data) {
+      return;
+    }
+    answered.value += 1;
+    await nextQuestion();
+  }
+
+  async function skipQuestion() {
+    if (!current.value) {
+      return;
+    }
+    skipped.value.add(questionKey(current.value));
+    await nextQuestion();
+  }
+
+  return {
+    showBanner,
+    dismissBanner: () => {
+      bannerDismissed.value = true;
+    },
+    conversionDialog: dialog,
+    conversionQuestion: current,
+    conversionStep: step,
+    conversionCount: computed(() => questions.value.length),
+    conversionQuantity: quantity,
+    conversionStandardUnit: standardUnit,
+    canSaveConversion: canSave,
+    openConversionDialog: openDialog,
+    finishConversionDialog: finishDialog,
+    saveConversion: saveAnswer,
+    skipConversion: skipQuestion,
+  };
+}

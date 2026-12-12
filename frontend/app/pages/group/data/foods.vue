@@ -204,6 +204,10 @@
         </MultiPurposeLabel>
       </template>
 
+      <template #[`item.shoppingUnitId`]="{ item }">
+        {{ allUnits.find(unit => unit.id === item.shoppingUnitId)?.name ?? "" }}
+      </template>
+
       <template #[`item.onHand`]="{ item }">
         <v-icon :color="item.onHand ? 'success' : undefined">
           {{ item.onHand ? $globals.icons.check : $globals.icons.close }}
@@ -288,7 +292,7 @@ import MultiPurposeLabel from "~/components/Domain/ShoppingList/MultiPurposeLabe
 import { useLocales } from "~/composables/use-locales";
 import { normalizeFilter } from "~/composables/use-utils";
 import { alert } from "~/composables/use-toast";
-import { useFoodStore, useLabelStore } from "~/composables/store";
+import { useFoodStore, useLabelStore, useUnitStore } from "~/composables/store";
 import type { MultiPurposeLabelOut } from "~/lib/api/types/labels";
 import type { AutoFormItems } from "~/types/auto-forms";
 import type { TableHeaders, TableConfig } from "~/components/global/CrudTable.vue";
@@ -351,6 +355,11 @@ const tableHeaders: TableHeaders[] = [
     },
   },
   {
+    text: i18n.t("data-pages.foods.shopping-unit"),
+    value: "shoppingUnitId",
+    show: false,
+  },
+  {
     text: i18n.t("tool.on-hand"),
     value: "onHand",
     show: true,
@@ -394,6 +403,11 @@ const { store: allLabels } = labelStore;
 const labelOptions = computed(() => allLabels.value.map(label => ({ text: label.name, value: label.id })) || []);
 
 // ============================================================
+// Units, for the shopping unit of a food
+const { store: allUnits } = useUnitStore();
+const shoppingUnitOptions = computed(() => allUnits.value.map(unit => ({ text: unit.name, value: unit.id })));
+
+// ============================================================
 // Form items (shared)
 const formItems = computed<AutoFormItems>(() => [
   {
@@ -420,6 +434,15 @@ const formItems = computed<AutoFormItems>(() => [
     selectReturnValue: "value",
   },
   {
+    label: i18n.t("data-pages.foods.shopping-unit"),
+    varName: "shoppingUnitId",
+    type: fieldTypes.AUTOCOMPLETE,
+    options: shoppingUnitOptions.value,
+    selectReturnValue: "value",
+    clearable: true,
+    hint: i18n.t("data-pages.foods.shopping-unit-hint"),
+  },
+  {
     label: i18n.t("tool.on-hand"),
     varName: "onHand",
     type: fieldTypes.BOOLEAN,
@@ -434,7 +457,7 @@ const createForm = reactive({
   get items() {
     return formItems.value;
   },
-  data: { name: "", onHand: false, householdsWithIngredientFood: [] } as CreateIngredientFoodWithOnHand,
+  data: { name: "", shoppingUnitId: null, onHand: false, householdsWithIngredientFood: [] } as CreateIngredientFoodWithOnHand,
 });
 
 async function handleCreate() {
@@ -450,6 +473,7 @@ async function handleCreate() {
   await foodStore.actions.createOne(createForm.data);
   createForm.data = {
     name: "",
+    shoppingUnitId: null,
     onHand: false,
     householdsWithIngredientFood: [],
   };

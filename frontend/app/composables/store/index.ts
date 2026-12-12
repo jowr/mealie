@@ -5,6 +5,7 @@ import { resetLabelStore, useLabelStore, usePublicLabelStore } from "./use-label
 import { resetTagStore, usePublicTagStore, useTagStore } from "./use-tag-store";
 import { resetToolStore, usePublicToolStore, useToolStore } from "./use-tool-store";
 import { resetUnitStore } from "./use-unit-store";
+import { resetFoodUnitConversionStore } from "./use-food-unit-conversion-store";
 import { resetCookbookStore } from "./use-cookbook-store";
 import { resetUserStore, useUserStore } from "./use-user-store";
 import { useLoggedInState } from "~/composables/use-logged-in-state";
@@ -17,6 +18,7 @@ export { useLabelStore, usePublicLabelStore, useLabelData, resetLabelStore } fro
 export { useTagStore, usePublicTagStore, useTagData, resetTagStore } from "./use-tag-store";
 export { useToolStore, usePublicToolStore, useToolData, resetToolStore } from "./use-tool-store";
 export { useUnitStore, useUnitData, resetUnitStore } from "./use-unit-store";
+export { useFoodUnitConversionStore, resetFoodUnitConversionStore } from "./use-food-unit-conversion-store";
 export { useCookbookStore, usePublicCookbookStore, resetCookbookStore } from "./use-cookbook-store";
 export { useUserStore, resetUserStore } from "./use-user-store";
 
@@ -28,6 +30,7 @@ export function clearAllStores() {
   resetTagStore();
   resetToolStore();
   resetUnitStore();
+  resetFoodUnitConversionStore();
   resetCookbookStore();
   resetUserStore();
 }

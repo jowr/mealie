@@ -45,6 +45,7 @@ const buttonLookup: { [key: string]: string } = {
   recipeActions: i18n.t("recipe.recipe-actions"),
   foods: i18n.t("general.foods"),
   units: i18n.t("general.units"),
+  foodUnitConversions: i18n.t("data-pages.food-unit-conversions.title"),
   labels: i18n.t("data-pages.labels.labels"),
   categories: i18n.t("category.categories"),
   tags: i18n.t("tag.tags"),
@@ -74,6 +75,11 @@ const DATA_TYPE_OPTIONS = computed(() => [
     text: i18n.t("general.units"),
     value: "new",
     to: "/group/data/units",
+  },
+  {
+    text: i18n.t("data-pages.food-unit-conversions.title"),
+    value: "new",
+    to: "/group/data/food-unit-conversions",
   },
   {
     text: i18n.t("data-pages.labels.labels"),
