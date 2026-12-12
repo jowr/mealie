@@ -162,7 +162,7 @@ class MealPlanICalService(BaseService):
     def _include(entry: PlanEntryOut, query: MealPlanICalQuery) -> bool:
         if query.types and entry.entry_type not in query.types:
             return False
-        if not entry.recipe and not query.include_notes:
+        if not (entry.recipe or entry.meal) and not query.include_notes:
             return False
         return True
 
@@ -202,6 +202,10 @@ class MealPlanICalService(BaseService):
             "note": entry.text,
             "url": url or "",
         }
+
+        if entry.meal:
+            fields["title"] = entry.meal.name
+            return fields
 
         recipe = entry.recipe
         if not recipe:

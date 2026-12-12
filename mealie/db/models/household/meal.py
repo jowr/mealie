@@ -13,6 +13,8 @@ if TYPE_CHECKING:
     from ..group import Group
     from ..recipe import IngredientFoodModel, IngredientUnitModel, RecipeModel
     from .household import Household
+    from .mealplan import GroupMealPlan
+    from .shopping_list import ShoppingListMealReference
 
 
 class MealItem(SqlAlchemyBase, BaseMixins):
@@ -90,8 +92,17 @@ class Meal(SqlAlchemyBase, BaseMixins):
         "MealItem", back_populates="child_meal", foreign_keys=[MealItem.child_meal_id], cascade="all, delete"
     )
 
+    # Like a deleted recipe, a deleted meal takes the plan entries that use it along.
+    meal_entries: Mapped[list[GroupMealPlan]] = orm.relationship(
+        "GroupMealPlan", back_populates="meal", cascade="all, delete-orphan"
+    )
+    # No delete cascade: the reference stays on the list with meal_id set to NULL, so it can still be removed.
+    shopping_list_meal_refs: Mapped[list[ShoppingListMealReference]] = orm.relationship(
+        "ShoppingListMealReference", back_populates="meal"
+    )
+
     # items are built by hand, so a payload can only reuse items that already belong to this meal
-    model_config = AutoInitOptions(exclude={"items", "parent_items"})
+    model_config = AutoInitOptions(exclude={"items", "parent_items", "meal_entries", "shopping_list_meal_refs"})
 
     @auto_init()
     def __init__(self, session: Session, items: list[dict] | None = None, **_) -> None:

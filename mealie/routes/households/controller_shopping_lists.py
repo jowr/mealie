@@ -8,6 +8,7 @@ from mealie.routes._base.base_controllers import BaseCrudController
 from mealie.routes._base.controller import controller
 from mealie.routes._base.mixins import HttpRepo
 from mealie.schema.household.group_shopping_list import (
+    ShoppingListAddMealParams,
     ShoppingListAddRecipeParams,
     ShoppingListAddRecipeParamsBulk,
     ShoppingListCreate,
@@ -300,6 +301,20 @@ class ShoppingListController(BaseCrudController):
         shopping_list, items = self.service.remove_recipe_ingredients_from_list(
             item_id, recipe_id, data.recipe_decrement_quantity if data else 1
         )
+
+        publish_list_item_events(self.publish_event, items)
+        return shopping_list
+
+    @router.post("/{item_id}/meal", response_model=ShoppingListOut)
+    def add_meal_to_list(self, item_id: UUID4, data: ShoppingListAddMealParams):
+        shopping_list, items = self.service.add_meal_to_list(item_id, data.meal_id, data.servings, data.plan_entry_id)
+
+        publish_list_item_events(self.publish_event, items)
+        return shopping_list
+
+    @router.post("/{item_id}/meal/{reference_id}/delete", response_model=ShoppingListOut)
+    def remove_meal_from_list(self, item_id: UUID4, reference_id: UUID4):
+        shopping_list, items = self.service.remove_meal_from_list(item_id, reference_id)
 
         publish_list_item_events(self.publish_event, items)
         return shopping_list

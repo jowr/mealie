@@ -498,6 +498,16 @@ def households_shopping_lists_item_id_label_settings(item_id):
     return f"{prefix}/households/shopping/lists/{item_id}/label-settings"
 
 
+def households_shopping_lists_item_id_meal(item_id):
+    """`/api/households/shopping/lists/{item_id}/meal`"""
+    return f"{prefix}/households/shopping/lists/{item_id}/meal"
+
+
+def households_shopping_lists_item_id_meal_reference_id_delete(item_id, reference_id):
+    """`/api/households/shopping/lists/{item_id}/meal/{reference_id}/delete`"""
+    return f"{prefix}/households/shopping/lists/{item_id}/meal/{reference_id}/delete"
+
+
 def households_shopping_lists_item_id_missing_conversions(item_id):
     """`/api/households/shopping/lists/{item_id}/missing-conversions`"""
     return f"{prefix}/households/shopping/lists/{item_id}/missing-conversions"
