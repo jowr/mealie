@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildRows, isTouched, newAddedRow, toChanges } from "./use-meal-changes";
+import { buildRows, isInvalid, isTouched, newAddedRow, toChanges } from "./use-meal-changes";
 import type { MealChange } from "~/lib/api/types/household";
 
 const GARLIC = "food-garlic";
@@ -154,5 +154,28 @@ describe("toChanges", () => {
     const again = toChanges(buildRows(ingredients, [], first).rows);
     expect(again.map(({ op, referenceId, quantity, foodId }) => ({ op, referenceId, quantity, foodId })))
       .toEqual(first.map(({ op, referenceId, quantity, foodId }) => ({ op, referenceId, quantity, foodId })));
+  });
+
+  test("an empty quantity is invalid where the server needs one, and gives no null change", () => {
+    const { rows } = buildRows(ingredients, [], []);
+
+    // a unit change with the quantity cleared would have been dropped silently
+    rows[0]!.unitId = GRAM;
+    rows[0]!.quantity = null;
+    expect(isInvalid(rows[0]!)).toBe(true);
+    expect(isTouched(rows[0]!)).toBe(true);
+    expect(toChanges([rows[0]!])).toEqual([]);
+
+    // a line that never had a quantity may stay empty
+    expect(isInvalid(rows[2]!)).toBe(false);
+
+    const added = newAddedRow();
+    expect(isInvalid(added)).toBe(false);
+    added.foodId = ONION;
+    added.quantity = null;
+    expect(isInvalid(added)).toBe(true);
+    expect(toChanges([added])).toEqual([]);
+    added.quantity = 2;
+    expect(isInvalid(added)).toBe(false);
   });
 });

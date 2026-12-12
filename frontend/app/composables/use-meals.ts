@@ -1,19 +1,29 @@
 import type { MealOut } from "~/lib/api/types/household";
 import { useUserApi } from "~/composables/api";
+import { alert } from "~/composables/use-toast";
 import { normalize } from "~/composables/use-utils";
 
 /** The household's meals with a search over meal and recipe names, and delete. */
 export function useMeals() {
   const api = useUserApi();
+  const i18n = useI18n();
 
   const meals = ref<MealOut[]>([]);
   const loading = ref(false);
+  // set when the last load failed, so the page does not claim there are no meals
+  const failed = ref(false);
   const search = ref("");
 
   async function refresh() {
     loading.value = true;
     const { data } = await api.meals.getAll(1, -1, { orderBy: "name", orderDirection: "asc" });
-    meals.value = data?.items ?? [];
+    failed.value = !data;
+    if (data) {
+      meals.value = data.items;
+    }
+    else {
+      alert.error(i18n.t("meal.meals-load-failed"));
+    }
     loading.value = false;
   }
 
@@ -36,7 +46,7 @@ export function useMeals() {
     return !!data;
   }
 
-  return { meals, filtered, search, loading, refresh, deleteMeal };
+  return { meals, filtered, search, loading, failed, refresh, deleteMeal };
 }
 
 /** The names of the recipes in a meal, in item order. */

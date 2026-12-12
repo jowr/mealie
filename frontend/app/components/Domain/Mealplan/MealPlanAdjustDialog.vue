@@ -140,8 +140,14 @@ async function openChanges(item: MealExpandedRecipe) {
 }
 
 async function store(mealChanges: PlanEntryOut["mealChanges"]) {
+  const previous = local.value;
   local.value = mealChanges;
-  await props.actions.updateOne({ ...props.entry, mealChanges });
+  const saved = await props.actions.updateOne({ ...props.entry, mealChanges });
+  if (!saved) {
+    // the server never got the changes, so do not keep showing them
+    local.value = previous;
+    return;
+  }
   await load();
 }
 

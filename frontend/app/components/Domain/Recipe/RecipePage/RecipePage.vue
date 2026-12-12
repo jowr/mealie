@@ -286,7 +286,13 @@ const scale = ref(1);
 const { unitSystem, showByWeight } = useUnitSystem();
 const { convertIngredient, convertIngredientToWeight } = useUnitConversion();
 // the conversions are private to the group, so a visitor of a public recipe has none
-const foodUnitConversions = isOwnGroup.value ? useFoodUnitConversionStore().store : ref([]);
+// They are only loaded once the reader shows ingredients by weight, not on every recipe view.
+const { store: foodUnitConversions, ensureLoaded: loadFoodUnitConversions } = useFoodUnitConversionStore(undefined, { lazy: true });
+watch(() => showByWeight.value && isOwnGroup.value, (byWeight) => {
+  if (byWeight) {
+    loadFoodUnitConversions();
+  }
+}, { immediate: true });
 
 /**
  * The recipe as the reader asked to see it — the recipe itself unless they've opted into a unit

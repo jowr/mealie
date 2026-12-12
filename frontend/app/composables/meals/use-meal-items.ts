@@ -71,6 +71,10 @@ export function toPayload(item: MealItemDraft): MealItemCreate {
     case "recipe":
       payload.recipeId = item.recipe?.id;
       payload.changes = item.changes as unknown as MealItemCreate["changes"];
+      // the editor has no field for it, but the server stores it, so a note set through the API survives a save
+      if (item.note.trim()) {
+        payload.note = item.note.trim();
+      }
       break;
     case "meal":
       payload.childMealId = item.childMeal?.id;

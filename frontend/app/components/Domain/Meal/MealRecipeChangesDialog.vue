@@ -6,6 +6,7 @@
     :submit-text="$t('general.save')"
     width="760"
     can-submit
+    :submit-disabled="hasInvalidRows"
     disable-submit-on-enter
     @submit="save"
   >
@@ -98,6 +99,7 @@
               control-variant="hidden"
               :precision="null"
               :min="0"
+              :error="isInvalid(row)"
               hide-details
             />
             <!-- a change cannot clear a unit the recipe has, so only a line without one offers to -->
@@ -144,7 +146,10 @@
             {{ $t("general.delete") }}
           </v-btn>
         </div>
-        <MealFoodFields :model-value="row" />
+        <MealFoodFields
+          :model-value="row"
+          :quantity-error="isInvalid(row)"
+        />
       </v-card>
 
       <div class="d-flex flex-wrap ga-2 mt-3">
@@ -203,7 +208,7 @@
 
 <script setup lang="ts">
 import MealFoodFields from "./MealFoodFields.vue";
-import { buildRows, isTouched, newAddedRow, toChanges } from "~/composables/meals/use-meal-changes";
+import { buildRows, isInvalid, isTouched, newAddedRow, toChanges } from "~/composables/meals/use-meal-changes";
 import type { ChangeRow } from "~/composables/meals/use-meal-changes";
 import { useFoodStore, useUnitStore } from "~/composables/store";
 import { normalizeFilter } from "~/composables/use-utils";
@@ -260,6 +265,7 @@ watch(open, (isOpen) => {
 
 const existingRows = computed(() => rows.value.filter(row => !row.added));
 const addedRows = computed(() => rows.value.filter(row => row.added));
+const hasInvalidRows = computed(() => rows.value.some(isInvalid));
 const hasChanges = computed(() => rows.value.some(isTouched) || stale.value.length > 0);
 
 function foodName(foodId: string | null) {

@@ -47,7 +47,7 @@
     </div>
 
     <v-card
-      v-if="!loading && !meals.length"
+      v-if="!loading && !failed && !meals.length"
       variant="outlined"
       class="text-center pa-6"
     >
@@ -132,7 +132,7 @@ useSeoMeta({
   title: i18n.t("meal.meals"),
 });
 
-const { meals, filtered, search, loading, refresh, deleteMeal } = useMeals();
+const { meals, filtered, search, loading, failed, refresh, deleteMeal } = useMeals();
 refresh();
 
 const deleteDialog = ref(false);

@@ -337,6 +337,8 @@
     "meal": "Meal",
     "search-meals": "Search meals",
     "no-meals": "You have no meals yet. Create one to combine recipes and foods.",
+    "meals-load-failed": "The meals could not be loaded.",
+    "meal-load-failed": "The meal could not be loaded.",
     "servings-count": "Servings: {count}",
     "items-count": "No items | 1 item | {count} items",
     "open": "Open",
@@ -422,6 +424,7 @@
     "no-recipes-to-adjust": "This meal has no recipes to adjust.",
     "add-meals-to-list": "The meal goes on the list you pick. | The {count} meals go on the list you pick.",
     "meals-added-to-list": "Added the meal to the shopping list | Added {count} meals to the shopping list",
+    "meals-not-added-to-list": "The recipes were added to the shopping list, but 1 meal was not added | The recipes were added to the shopping list, but {count} meals were not added",
     "recipes-and-meals-added-to-list": "Added the recipes and the meal to the shopping list | Added the recipes and {count} meals to the shopping list",
     "note": "Note",
     "ignore-rules": "Ignore Planner Rules",
@@ -966,7 +969,7 @@
     "conversion-dialog-title": "Combine Items",
     "conversion-progress": "{current} of {total}",
     "conversion-question": "How much is 1 {unit} of {food}?",
-    "conversion-question-no-unit": "How much does 1 {food} weigh?",
+    "conversion-question-no-unit": "How much is 1 {food}?",
     "conversion-skip": "Skip"
   },
   "sidebar": {

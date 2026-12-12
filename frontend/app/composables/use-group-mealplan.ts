@@ -204,9 +204,10 @@ export const useMealplans = function (range: Ref<DateRange>) {
 
       loading.value = false;
     },
-    async updateOne(updateData: PlanEntryUpdate) {
+    /** Whether the server took the update; a failure is already shown by the API client. */
+    async updateOne(updateData: PlanEntryUpdate): Promise<boolean> {
       if (!updateData.id) {
-        return;
+        return false;
       }
 
       loading.value = true;
@@ -215,6 +216,7 @@ export const useMealplans = function (range: Ref<DateRange>) {
         this.refreshAll();
       }
       loading.value = false;
+      return !!data;
     },
 
     async reorder(days: PlanEntryReorderUpdate[]) {

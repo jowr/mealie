@@ -5,7 +5,9 @@ import type {
   ShoppingListOut,
 } from "~/lib/api/types/household";
 import type { StandardizedUnitType } from "~/lib/api/types/non-generated";
+import type { FoodUnitConversionOut } from "~/lib/api/types/recipe";
 import { useUserApi } from "~/composables/api";
+import { useFoodUnitConversionStore } from "~/composables/store/use-food-unit-conversion-store";
 
 export interface ConversionQuestion {
   food: IngredientFoodOut;
@@ -27,6 +29,8 @@ export function useShoppingListConversions(
   refresh: () => void | Promise<void>,
 ) {
   const userApi = useUserApi();
+  // answers go through the shared store, so the conversions page and the weight view see them
+  const { actions: conversionActions } = useFoodUnitConversionStore();
 
   const missing = ref<ShoppingListMissingConversionOut[]>([]);
   const skipped = ref(new Set<string>());
@@ -106,18 +110,27 @@ export function useShoppingListConversions(
       return;
     }
 
-    const { data } = await userApi.foodUnitConversions.createOne({
+    // the store takes the saved shape, but the API only reads the fields of a create body
+    const data = await conversionActions.createOne({
       foodId: current.value.food.id,
       unitId: current.value.unit?.id ?? null,
       standardQuantity: quantity.value!,
       standardUnit: standardUnit.value,
-    });
+    } as FoodUnitConversionOut);
 
     // on an error the alert is already shown and the question stays open
     if (!data) {
       return;
     }
     answered.value += 1;
+
+    // One answer can settle more questions (a food with mixed units), so drop the ones the
+    // backend no longer reports. Costs one extra request per answer.
+    await fetchMissing();
+    const reported = new Set(
+      missing.value.flatMap(entry => entry.units.map(unit => questionKey({ food: entry.food, unit }))),
+    );
+    questions.value = questions.value.filter((question, index) => index <= step.value || reported.has(questionKey(question)));
     await nextQuestion();
   }
 

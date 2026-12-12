@@ -51,6 +51,12 @@ describe("ingredientWeight", () => {
     expect(ingredientWeight(ingredient(2, ounce, flour), [])?.quantity).toBe(56);
   });
 
+  test("a food conversion for a unit overrides the unit's own mass data", () => {
+    const ounce = { id: "ounce", name: "ounce", standardUnit: "ounce", standardQuantity: 1 };
+    const withOverride = [...conversions, conversion("flour", "ounce", 30)];
+    expect(ingredientWeight(ingredient(2, ounce, flour), withOverride)?.quantity).toBe(60);
+  });
+
   test("leaves a volume without a food conversion alone", () => {
     expect(ingredientWeight(ingredient(1, cup, garlic), conversions)).toBeNull();
   });

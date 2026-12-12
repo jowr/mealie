@@ -22,6 +22,7 @@
       control-variant="hidden"
       :precision="null"
       :min="0"
+      :error="quantityError"
       hide-details
     />
     <v-autocomplete
@@ -56,7 +57,7 @@ import { normalizeFilter } from "~/composables/use-utils";
 /** Food, quantity, unit and note of one line; the food and unit come from the household's own lists. */
 const model = defineModel<IngredientFields>({ required: true });
 
-defineProps<{ autofocus?: boolean }>();
+defineProps<{ autofocus?: boolean; quantityError?: boolean }>();
 
 const { store: foods } = useFoodStore();
 const { store: units } = useUnitStore();

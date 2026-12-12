@@ -18,6 +18,10 @@ const sorting = {
   sortListItems: vi.fn(),
   updateItemsByLabel: vi.fn(),
 };
+// the page now asks the shared conversion store, which would load from the real API client
+vi.mock("~/composables/store/use-food-unit-conversion-store", () => ({
+  useFoodUnitConversionStore: () => ({ actions: { createOne: vi.fn() } }),
+}));
 vi.mock("../sub-composables/use-shopping-list-sorting", () => ({
   useShoppingListSorting: () => sorting,
 }));

@@ -60,4 +60,9 @@ describe("toPayload", () => {
       changes: out.changes,
     });
   });
+
+  test("a note on a recipe item survives a save", () => {
+    const draft = { ...newItemDraft("recipe", { recipe }), note: "use the old pot" };
+    expect(toPayload(draft)).toMatchObject({ recipeId: "recipe-1", note: "use the old pot" });
+  });
 });

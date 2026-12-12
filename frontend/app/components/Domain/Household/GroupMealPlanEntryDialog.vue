@@ -102,7 +102,7 @@
             control-variant="split"
             variant="outlined"
             :precision="null"
-            :min="1"
+            :min="0.25"
             data-testid="meal-servings"
           />
         </v-col>

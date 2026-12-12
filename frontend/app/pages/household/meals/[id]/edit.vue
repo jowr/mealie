@@ -33,7 +33,7 @@
       variant="outlined"
       density="compact"
       :precision="null"
-      :min="0"
+      :min="0.25"
       class="mb-6"
     />
 

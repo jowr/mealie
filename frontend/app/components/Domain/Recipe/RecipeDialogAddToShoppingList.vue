@@ -536,8 +536,13 @@ async function addRecipesToList() {
   const { error } = await api.shopping.lists.addRecipes(listId, recipeData);
   // the meals follow only when the recipes went in, so a failed attempt can be repeated as a whole
   const mealCount = error ? 0 : await addMealsToList(api, listId, props.meals);
+  const mealsMissed = error ? 0 : props.meals.length - mealCount;
   if (error) {
     alert.error(i18n.t("recipe.failed-to-add-recipes-to-list"));
+  }
+  else if (mealsMissed > 0) {
+    // the recipes are on the list now, so the dialog closes: a retry would add them a second time
+    alert.error(i18n.t("meal-plan.meals-not-added-to-list", mealsMissed));
   }
   else {
     alert.success(
