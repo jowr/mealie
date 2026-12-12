@@ -18,6 +18,7 @@ from mealie.schema.household.meal import (
     MealItemCreate,
     MealItemOut,
     MealItemType,
+    MealOut,
     MealSummary,
 )
 from mealie.schema.recipe.recipe_ingredient import IngredientFoodOut, IngredientUnitOut, RecipeIngredient
@@ -132,23 +133,9 @@ class MealService:
             if item.child_meal_id and self.meals.get_one(item.child_meal_id) is None:
                 raise not_found()
 
-        if meal_id is not None:  # a new meal cannot be anyone's child yet
-            # walk down through the child meals; reaching this meal again means a cycle
-            to_visit = [item.child_meal_id for item in data.items if item.child_meal_id]
-            visited: set[UUID4] = set()
-            while to_visit:
-                child_id = to_visit.pop()
-                if child_id == meal_id:
-                    raise MealExpansionError("A meal cannot contain itself, directly or through other meals.")
-                if child_id in visited:
-                    continue
-                visited.add(child_id)
-                if child := self.meals.get_one(child_id):
-                    to_visit.extend(item.child_meal_id for item in child.items if item.child_meal_id)
-
         # a meal that saves must always be expanded later, so run the same walk the expansion does.
         # Cost: a change to a child meal is not checked against the meals that contain it.
-        for _ in self._walk(data.servings, data.items, data.servings):
+        for _ in self._walk(data.servings, data.items, data.servings, meal_id):
             pass
 
     def validate_changes(self, changes: list[MealChange]) -> None:
@@ -218,7 +205,7 @@ class MealService:
         matched: set[UUID4] = set()
         n = servings or meal.servings
         result = MealExpanded(meal=MealSummary.model_validate(meal), servings=n)
-        for meal_servings, n_item, walked in self._walk(meal.servings, meal.items, n):
+        for meal_servings, n_item, walked in self._walk(meal.servings, meal.items, n, meal_id):
             item = cast(MealItemOut, walked)  # the items of a saved meal carry their recipe, food and unit
             match item.item_type:
                 case MealItemType.recipe:
@@ -261,15 +248,16 @@ class MealService:
         return result
 
     def _walk(
-        self, meal_servings: float, items: Iterable[MealItemCreate], n: float
+        self, meal_servings: float, items: Iterable[MealItemCreate], n: float, meal_id: UUID4 | None
     ) -> Iterator[tuple[float, float, MealItemCreate]]:
         """Yield (servings of the owning meal, servings to scale to, item) for every recipe, food and note."""
         visited = 0
+        child_meals: dict[UUID4, MealOut | None] = {}  # each child meal is loaded once per walk
 
-        def walk(meal_servings: float, items: Iterable[MealItemCreate], n: float, depth: int):
+        def walk(meal_servings: float, items: Iterable[MealItemCreate], n: float, path: tuple[UUID4 | None, ...]):
             nonlocal visited
-            if depth > MAX_DEPTH:
-                raise MealExpansionError(f"Meals are nested more than {MAX_DEPTH} levels deep, probably a cycle.")
+            if len(path) > MAX_DEPTH:
+                raise MealExpansionError(f"Meals are nested more than {MAX_DEPTH} levels deep.")
 
             for item in items:  # already in position order
                 # child meals count too, so a wide tree of empty meals is also stopped
@@ -279,10 +267,18 @@ class MealService:
 
                 if item.item_type != MealItemType.meal:
                     yield meal_servings, n, item
-                elif item.child_meal_id and (child := self.meals.get_one(item.child_meal_id)):
-                    yield from walk(child.servings, child.items, item.scale * n, depth + 1)
+                    continue
+                if not item.child_meal_id:
+                    continue
+                if item.child_meal_id in path:
+                    raise MealExpansionError("A meal cannot contain itself, directly or through other meals.")
+                if item.child_meal_id not in child_meals:
+                    child_meals[item.child_meal_id] = self.meals.get_one(item.child_meal_id)
+                if child := child_meals[item.child_meal_id]:
+                    yield from walk(child.servings, child.items, item.scale * n, (*path, item.child_meal_id))
 
-        yield from walk(meal_servings, items, n, depth=1)
+        # the path holds the meals above the current one; a new meal has no id yet and is nobody's child
+        yield from walk(meal_servings, items, n, (meal_id,))
 
     def _apply_item_changes(self, ingredients: list[RecipeIngredient], changes: list[MealChange]) -> AppliedChanges:
         # a food or unit deleted since the change was saved is not found, and the change goes stale
