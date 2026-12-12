@@ -11,6 +11,7 @@ export type PlanRulesType = "breakfast" | "lunch" | "dinner" | "side" | "snack" 
 export type LogicalOperator = "AND" | "OR";
 export type RelationalKeyword = "IS" | "IS NOT" | "IN" | "NOT IN" | "CONTAINS ALL" | "LIKE" | "NOT LIKE";
 export type RelationalOperator = "=" | "<>" | ">" | "<" | ">=" | "<=";
+export type MealChangeOp = "remove" | "set_quantity" | "replace" | "add";
 
 export interface MealPlanICalTokenOut {
   householdId: string;
@@ -24,6 +25,13 @@ export interface PlanEntryCreate {
   text?: string;
   recipeId?: string | null;
   recipeScale?: number;
+  mealId?: string | null;
+  mealServings?: number | null;
+  mealChanges?: {
+    [k: string]: {
+      [k: string]: unknown;
+    }[];
+  } | null;
 }
 export interface PlanEntryOut {
   date: string;
@@ -33,12 +41,20 @@ export interface PlanEntryOut {
   text: string;
   recipeId: string | null;
   recipeScale: number;
+  mealId: string | null;
+  mealServings: number | null;
+  mealChanges: {
+    [k: string]: {
+      [k: string]: unknown;
+    }[];
+  } | null;
   id: number;
   groupId: string;
   userId: string;
   householdId: string;
   position: number;
   recipe: RecipeSummary | null;
+  meal: MealSummary | null;
   updatedAt: string | null;
 }
 export interface RecipeSummary {
@@ -91,6 +107,12 @@ export interface ToolOut {
   recipeCount: number;
   householdsWithTool: string[];
 }
+export interface MealSummary {
+  id: string;
+  name: string;
+  description: string;
+  servings: number;
+}
 export interface PlanEntryReorderUpdate {
   date: string;
   endDate?: string | null;
@@ -104,6 +126,13 @@ export interface PlanEntrySave {
   text?: string;
   recipeId?: string | null;
   recipeScale?: number;
+  mealId?: string | null;
+  mealServings?: number | null;
+  mealChanges?: {
+    [k: string]: {
+      [k: string]: unknown;
+    }[];
+  } | null;
   groupId: string;
   userId: string;
 }
@@ -115,6 +144,13 @@ export interface PlanEntryUpdate {
   text?: string;
   recipeId?: string | null;
   recipeScale?: number;
+  mealId?: string | null;
+  mealServings?: number | null;
+  mealChanges?: {
+    [k: string]: {
+      [k: string]: unknown;
+    }[];
+  } | null;
   id: number;
   groupId: string;
   userId: string;
@@ -158,3 +194,12 @@ export interface RandomPlanEntryCreate {
   entryType?: PlanEntryType;
 }
 export interface MealieOutModel {}
+export interface MealChange {
+  id?: string;
+  op: MealChangeOp;
+  referenceId?: string | null;
+  foodId?: string | null;
+  unitId?: string | null;
+  quantity?: number | null;
+  note?: string | null;
+}
