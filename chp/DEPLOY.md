@@ -191,6 +191,97 @@ volume is named `mealie-data`, so the backup commands above work unchanged.
 Copy the backups off the machine regularly: Mealie keeps its backup zips in
 the same volume.
 
+## Public deployment with a Cloudflare Tunnel
+
+The alternative to Caddy when the machine should open no ports, for example
+a machine at home behind the router. A small `cloudflared` container keeps an
+outgoing connection to Cloudflare; visitors reach Cloudflare at your domain,
+and Cloudflare passes their requests down that connection to Mealie.
+
+The cost: HTTPS ends at Cloudflare, so Cloudflare sees all traffic
+unencrypted, passwords included, and the site is down whenever Cloudflare or
+the tunnel is. The free plan limits uploads to 100 MB, so restore a large
+backup zip locally (see the first start below), not through the site.
+
+Needed: a Cloudflare account that runs the DNS of your domain (add the
+domain and change its nameservers at the registrar), and the image built as
+described under "Build the image".
+
+In the Cloudflare Zero Trust dashboard:
+
+1. Create a tunnel of type Cloudflared and copy its token.
+2. Add a public hostname to it: your name, for example
+   `mealie.example.com`, with service type HTTP and URL `mealie:9000`.
+3. Optional, recommended during the test: an Access application for the
+   same name with a policy that allows only the testers' email addresses.
+   Anyone else is stopped at Cloudflare before reaching Mealie. The Mealie
+   mobile apps and the Home Assistant integration call the API directly and
+   are blocked by Access as well; exempting `/api` lets them through but
+   removes most of the protection.
+
+The menu names in the dashboard change from time to time, and these steps
+were not run; check them against Cloudflare's documentation.
+
+In a folder on the machine, create `.env`, keep it out of any repository:
+
+```bash
+MEALIE_DOMAIN=mealie.example.com
+CLOUDFLARE_TUNNEL_TOKEN=<token from step 1>
+```
+
+and `compose.yaml`:
+
+```yaml
+name: mealie
+
+services:
+  mealie:
+    image: mealie-chp:latest
+    restart: unless-stopped
+    # no ports: only cloudflared reaches Mealie, over the network of this compose file
+    volumes:
+      - mealie-data:/app/data/
+    environment:
+      BASE_URL: https://${MEALIE_DOMAIN}
+      TZ: Europe/Copenhagen
+      ALLOW_SIGNUP: "false"
+      DB_ENGINE: sqlite
+    env_file:
+      - path: smtp.env
+        required: false
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    depends_on:
+      - mealie
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+
+volumes:
+  mealie-data:
+    name: mealie-data
+```
+
+`smtp.env` is optional, as in the Caddy setup. The first start is the same
+as there, without building Caddy: change the default admin with
+`docker compose run --rm -p 127.0.0.1:9091:9000 mealie` at
+http://localhost:9091, stop it with Ctrl+C, then
+
+```bash
+docker compose up -d
+docker compose logs -f cloudflared
+```
+
+cloudflared logs "Registered tunnel connection" once the site is reachable.
+No firewall rule is needed for the tunnel: on a VM, only SSH has to stay
+open.
+
+Mealie limits failed logins per account (five, then 24 hours). Rate limits
+per address are Cloudflare's rules here, not the Caddy plugin; the free plan
+has few of them.
+
 ## Switch the instance
 
 In the compose file of the instance, replace the image
@@ -247,3 +338,6 @@ image and upgrade a copy of the data before the real instance.
 
 - The Docker image was not built in the workspace the code was written in
   (no Docker daemon there).
+- Neither public deployment was run end to end. The Caddyfile was validated
+  with Caddy 2.11.9 and the rate-limit plugin; the Cloudflare steps were not
+  tried.
