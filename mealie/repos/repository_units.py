@@ -4,7 +4,7 @@ from pydantic import UUID4, BaseModel
 from sqlalchemy import select, update
 
 from mealie.db.models.household.shopping_list import ShoppingListItem
-from mealie.db.models.recipe.ingredient import IngredientUnitModel
+from mealie.db.models.recipe.ingredient import IngredientFoodModel, IngredientUnitModel
 from mealie.lang.providers import get_locale_context
 from mealie.schema.recipe.recipe_ingredient import IngredientUnitOut, StandardizedUnitType
 
@@ -133,6 +133,18 @@ class RepositoryUnit(GroupRepositoryGeneric[IngredientUnitOut, IngredientUnitMod
         self.session.execute(
             update(ShoppingListItem).where(ShoppingListItem.unit_id == from_unit).values(unit_id=to_unit)
         )
+        # a food's shopping unit is the same kind of reference, so it moves to the kept unit too
+        self.session.execute(
+            update(IngredientFoodModel)
+            .where(IngredientFoodModel.shopping_unit_id == from_unit)
+            .values(shopping_unit_id=to_unit)
+        )
+
+        # a food conversion moves to the kept unit, unless that unit already has one for the food
+        kept_food_ids = {conversion.food_id for conversion in to_model.unit_conversions}
+        for conversion in list(from_model.unit_conversions):
+            if conversion.food_id not in kept_food_ids:
+                to_model.unit_conversions.append(conversion)
 
         try:
             self.session.delete(from_model)

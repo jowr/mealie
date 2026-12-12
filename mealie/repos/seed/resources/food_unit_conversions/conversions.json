@@ -1,0 +1,320 @@
+[
+    {
+        "food": "onion",
+        "unit": null,
+        "quantity": 150,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "red onion",
+        "unit": null,
+        "quantity": 150,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "yellow onion",
+        "unit": null,
+        "quantity": 150,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "shallot",
+        "unit": null,
+        "quantity": 30,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "scallion",
+        "unit": null,
+        "quantity": 15,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "green onion",
+        "unit": null,
+        "quantity": 15,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "egg",
+        "unit": null,
+        "quantity": 55,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "egg white",
+        "unit": null,
+        "quantity": 33,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "egg yolk",
+        "unit": null,
+        "quantity": 18,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "lemon",
+        "unit": null,
+        "quantity": 100,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "lime",
+        "unit": null,
+        "quantity": 65,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "orange",
+        "unit": null,
+        "quantity": 180,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "apple",
+        "unit": null,
+        "quantity": 180,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "banana",
+        "unit": null,
+        "quantity": 120,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "pear",
+        "unit": null,
+        "quantity": 170,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "peach",
+        "unit": null,
+        "quantity": 150,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "mango",
+        "unit": null,
+        "quantity": 300,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "avocado",
+        "unit": null,
+        "quantity": 170,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "pineapple",
+        "unit": null,
+        "quantity": 1500,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "carrot",
+        "unit": null,
+        "quantity": 70,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "potato",
+        "unit": null,
+        "quantity": 170,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "sweet potato",
+        "unit": null,
+        "quantity": 250,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "tomato",
+        "unit": null,
+        "quantity": 120,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "cherry tomato",
+        "unit": null,
+        "quantity": 15,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "cucumber",
+        "unit": null,
+        "quantity": 350,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "zucchini",
+        "unit": null,
+        "quantity": 200,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "eggplant",
+        "unit": null,
+        "quantity": 300,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "bell pepper",
+        "unit": null,
+        "quantity": 150,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "chile pepper",
+        "unit": null,
+        "quantity": 15,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "leek",
+        "unit": null,
+        "quantity": 200,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "fennel",
+        "unit": null,
+        "quantity": 250,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "beetroot",
+        "unit": null,
+        "quantity": 120,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "parsnip",
+        "unit": null,
+        "quantity": 120,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "cauliflower",
+        "unit": null,
+        "quantity": 600,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "broccoli",
+        "unit": null,
+        "quantity": 350,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "butternut squash",
+        "unit": null,
+        "quantity": 1000,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "button mushroom",
+        "unit": null,
+        "quantity": 20,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "mushroom",
+        "unit": null,
+        "quantity": 20,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "portobello mushroom",
+        "unit": null,
+        "quantity": 90,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "garlic",
+        "unit": "clove",
+        "quantity": 5,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "garlic",
+        "unit": "head",
+        "quantity": 50,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "celery",
+        "unit": "stalk",
+        "quantity": 50,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "lettuce",
+        "unit": "head",
+        "quantity": 400,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "romaine lettuce",
+        "unit": "head",
+        "quantity": 500,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "cabbage",
+        "unit": "head",
+        "quantity": 1000,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "red cabbage",
+        "unit": "head",
+        "quantity": 1000,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "napa cabbage",
+        "unit": "head",
+        "quantity": 900,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "broccoli",
+        "unit": "head",
+        "quantity": 350,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "cauliflower",
+        "unit": "head",
+        "quantity": 600,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "butter",
+        "unit": "tablespoon",
+        "quantity": 14,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "butter",
+        "unit": "cup",
+        "quantity": 227,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "scallion",
+        "unit": "bunch",
+        "quantity": 100,
+        "standard_unit": "gram"
+    },
+    {
+        "food": "green onion",
+        "unit": "bunch",
+        "quantity": 100,
+        "standard_unit": "gram"
+    }
+]

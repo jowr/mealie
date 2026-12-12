@@ -118,6 +118,13 @@ Check: tests for each of the four points, including 2 onion + 300 g onion =
 4 onion, and = 600 g when gram is the food's shopping unit; migrations run
 up and down on SQLite and PostgreSQL.
 
+Status: built. SQLite only; PostgreSQL could not be run in the build
+workspace (no `pg_trgm`), so `ON DELETE SET NULL` on the shopping unit and
+the migrations are unverified there. Merging foods or units now moves their
+conversions to the kept one. Known gaps: two simultaneous requests can create
+two piece conversions for one food; the current food editor does not send
+`shoppingUnitId` yet and so clears it on save until phase 5.
+
 ## Phase 3 - meals
 
 Branch `chp/meals`.

@@ -197,6 +197,8 @@ class RecipeIngredientSubstitution(RecipeIngredientSubstitutionCreate):
 
 class IngredientFoodCreate(UnitFoodBase):
     label_id: UUID4 | None = None
+    shopping_unit_id: UUID4 | None = None
+    """Unit that shopping list items of this food are converted to, when the units convert"""
     aliases: list[IngredientFoodAliasCreate] = []
     substitutions: list[IngredientFoodSubstitutionCreate] = []
     households_with_ingredient_food: list[str] = []
