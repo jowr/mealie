@@ -457,6 +457,41 @@
         </RecipeList>
       </section>
     </v-lazy>
+
+    <!-- Meal References -->
+    <section
+      v-if="shoppingList.mealReferences && shoppingList.mealReferences.length > 0"
+      class="mt-6"
+    >
+      <div>
+        <v-icon start class="mb-1">
+          {{ $globals.icons.bowlMixOutline }}
+        </v-icon>
+        {{ $t('shopping-list.linked-meals-count', shoppingList.mealReferences.length) }}
+      </div>
+      <v-divider />
+      <v-list>
+        <v-list-item
+          v-for="mealReference in shoppingList.mealReferences"
+          :key="mealReference.id"
+          :title="mealReference.mealName"
+          :subtitle="$t('meal.servings-count', { count: mealReference.servings })"
+          :data-testid="`meal-reference-${mealReference.mealName}`"
+        >
+          <template #append>
+            <v-btn
+              variant="text"
+              size="small"
+              :disabled="isOffline"
+              :prepend-icon="$globals.icons.delete"
+              @click.prevent="removeMealReferenceFromList(mealReference.id)"
+            >
+              {{ $t('meal.remove-from-list') }}
+            </v-btn>
+          </template>
+        </v-list-item>
+      </v-list>
+    </section>
     <WakelockSwitch />
   </v-container>
 </template>
@@ -545,6 +580,7 @@ const {
   recipeList,
   removeRecipeReferenceToList,
   addRecipeReferenceToList,
+  removeMealReferenceFromList,
   search,
   isSearching,
   isSearchOpen,
