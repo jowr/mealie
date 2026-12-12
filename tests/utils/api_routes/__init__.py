@@ -121,6 +121,8 @@ households_mealplans_rules = "/api/households/mealplans/rules"
 """`/api/households/mealplans/rules`"""
 households_mealplans_today = "/api/households/mealplans/today"
 """`/api/households/mealplans/today`"""
+households_meals = "/api/households/meals"
+"""`/api/households/meals`"""
 households_members = "/api/households/members"
 """`/api/households/members`"""
 households_permissions = "/api/households/permissions"
@@ -449,6 +451,16 @@ def households_mealplans_item_id(item_id):
 def households_mealplans_rules_item_id(item_id):
     """`/api/households/mealplans/rules/{item_id}`"""
     return f"{prefix}/households/mealplans/rules/{item_id}"
+
+
+def households_meals_item_id(item_id):
+    """`/api/households/meals/{item_id}`"""
+    return f"{prefix}/households/meals/{item_id}"
+
+
+def households_meals_item_id_expanded(item_id):
+    """`/api/households/meals/{item_id}/expanded`"""
+    return f"{prefix}/households/meals/{item_id}/expanded"
 
 
 def households_recipe_actions_item_id(item_id):
