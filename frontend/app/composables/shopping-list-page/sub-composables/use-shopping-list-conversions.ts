@@ -29,8 +29,9 @@ export function useShoppingListConversions(
   refresh: () => void | Promise<void>,
 ) {
   const userApi = useUserApi();
-  // answers go through the shared store, so the conversions page and the weight view see them
-  const { actions: conversionActions } = useFoodUnitConversionStore();
+  // answers go through the shared store, so the conversions page and the weight view see them;
+  // lazy, so a list that never asks does not load every conversion
+  const { actions: conversionActions } = useFoodUnitConversionStore(undefined, { lazy: true });
 
   const missing = ref<ShoppingListMissingConversionOut[]>([]);
   const skipped = ref(new Set<string>());
@@ -71,8 +72,10 @@ export function useShoppingListConversions(
   const quantity = ref<number | null>(null);
   const standardUnit = ref<StandardizedUnitType>("gram");
 
+  const saving = ref(false);
+
   const current = computed(() => questions.value[step.value] ?? null);
-  const canSave = computed(() => !!current.value && !!quantity.value && quantity.value > 0);
+  const canSave = computed(() => !saving.value && !!current.value && !!quantity.value && quantity.value > 0);
 
   function openDialog() {
     questions.value = [...pendingQuestions.value];
@@ -85,13 +88,13 @@ export function useShoppingListConversions(
 
   async function finishDialog() {
     dialog.value = false;
-    if (answered.value === 0) {
+    if (answered.value === 0 || !shoppingList.value) {
       return;
     }
     answered.value = 0;
 
     // the request fails with an alert, and the list is refreshed either way
-    await userApi.shopping.lists.consolidate(shoppingList.value!.id);
+    await userApi.shopping.lists.consolidate(shoppingList.value.id);
     await refresh();
     await fetchMissing();
   }
@@ -110,17 +113,24 @@ export function useShoppingListConversions(
       return;
     }
 
-    // the store takes the saved shape, but the API only reads the fields of a create body
-    const data = await conversionActions.createOne({
-      foodId: current.value.food.id,
-      unitId: current.value.unit?.id ?? null,
-      standardQuantity: quantity.value!,
-      standardUnit: standardUnit.value,
-    } as FoodUnitConversionOut);
+    // a double click must not save the same answer twice
+    saving.value = true;
+    try {
+      // the store takes the saved shape, but the API only reads the fields of a create body
+      const data = await conversionActions.createOne({
+        foodId: current.value.food.id,
+        unitId: current.value.unit?.id ?? null,
+        standardQuantity: quantity.value!,
+        standardUnit: standardUnit.value,
+      } as FoodUnitConversionOut);
 
-    // on an error the alert is already shown and the question stays open
-    if (!data) {
-      return;
+      // on an error the alert is already shown and the question stays open
+      if (!data) {
+        return;
+      }
+    }
+    finally {
+      saving.value = false;
     }
     answered.value += 1;
 

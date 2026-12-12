@@ -213,8 +213,8 @@ async function load() {
     return;
   }
   expanded.value = data;
-  // the server answers with the requested servings, or the default on the first call
-  servings.value = data.servings;
+  // only the first answer sets the field: a later one could overwrite what was typed meanwhile
+  servings.value ??= data.servings;
 
   await Promise.all(data.recipes
     .filter(entry => !recipes.value.has(entry.recipe.slug))
