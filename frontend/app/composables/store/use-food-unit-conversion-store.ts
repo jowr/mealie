@@ -13,7 +13,7 @@ export function resetFoodUnitConversionStore() {
   initialized.value = false;
 }
 
-export const useFoodUnitConversionStore = function (i18n?: Composer) {
+export const useFoodUnitConversionStore = function (i18n?: Composer, options: { lazy?: boolean } = {}) {
   const api = useUserApi(i18n);
 
   // A conversion has no name column, so the factory's default order by name is a 400.
@@ -28,9 +28,16 @@ export const useFoodUnitConversionStore = function (i18n?: Composer) {
     { orderBy: "standard_quantity" },
   );
 
-  if (!loading.value && !initialized.value) {
-    actions.refresh();
+  // Loads once for the whole app; a page that needs the conversions only sometimes calls this
+  // when it does, instead of paying for the request on every visit.
+  function ensureLoaded() {
+    if (!loading.value && !initialized.value) {
+      actions.refresh();
+    }
+  }
+  if (!options.lazy) {
+    ensureLoaded();
   }
 
-  return { store, actions };
+  return { store, actions, ensureLoaded };
 };

@@ -17,8 +17,12 @@ const createOne = vi.fn();
 vi.mock("~/composables/api", () => ({
   useUserApi: () => ({
     shopping: { lists: { getMissingConversions, consolidate } },
-    foodUnitConversions: { createOne },
   }),
+}));
+
+// createOne of the shared store, which also keeps the conversions page up to date
+vi.mock("~/composables/store/use-food-unit-conversion-store", () => ({
+  useFoodUnitConversionStore: () => ({ actions: { createOne } }),
 }));
 
 // garlic is asked in clove and cup, onion as a piece
@@ -39,7 +43,7 @@ describe("use-shopping-list-conversions", () => {
     vi.clearAllMocks();
     getMissingConversions.mockResolvedValue({ data: MISSING });
     consolidate.mockResolvedValue({ data: {} });
-    createOne.mockResolvedValue({ data: { id: "new" } });
+    createOne.mockResolvedValue({ id: "new" });
   });
 
   test("asks about every food and unit the backend lists, and nothing when the list is complete", async () => {
@@ -81,7 +85,7 @@ describe("use-shopping-list-conversions", () => {
     const c = setup();
     await vi.waitFor(() => expect(c.showBanner.value).toBe(true));
     c.openConversionDialog();
-    createOne.mockResolvedValueOnce({ data: undefined });
+    createOne.mockResolvedValueOnce(null);
 
     c.conversionQuantity.value = 5;
     await c.saveConversion();
@@ -121,5 +125,20 @@ describe("use-shopping-list-conversions", () => {
     expect(consolidate).toHaveBeenCalledTimes(1);
     expect(consolidate).toHaveBeenCalledWith(MOCK_SHOPPING_LIST.id);
     expect(c.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test("after an answer, questions the backend no longer reports are dropped", async () => {
+    const c = setup();
+    await vi.waitFor(() => expect(c.showBanner.value).toBe(true));
+    c.openConversionDialog();
+    expect(c.conversionCount.value).toBe(3);
+
+    // answering garlic in clove settles garlic in cup as well
+    getMissingConversions.mockResolvedValue({ data: [{ food: onion, units: [null] }] });
+    c.conversionQuantity.value = 5;
+    await c.saveConversion();
+
+    expect(c.conversionCount.value).toBe(2);
+    expect(c.conversionQuestion.value).toEqual({ food: onion, unit: null });
   });
 });

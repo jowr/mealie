@@ -27,7 +27,7 @@
         variant="outlined"
         density="compact"
         :precision="null"
-        :min="1"
+        :min="0.25"
         :step="1"
         hide-details
         style="max-width: 12rem"
@@ -172,6 +172,7 @@ import { watchDebounced } from "@vueuse/core";
 import MealDialogAddToShoppingList from "~/components/Domain/Meal/MealDialogAddToShoppingList.vue";
 import RecipeIngredientListItem from "~/components/Domain/Recipe/RecipeIngredientListItem.vue";
 import { useUserApi } from "~/composables/api";
+import { alert } from "~/composables/use-toast";
 import { useAddMealToShoppingList } from "~/composables/meals/use-add-meal-to-shopping-list";
 import type { MealExpanded, MealExpandedRecipe, RecipeIngredient } from "~/lib/api/types/household";
 import type { RecipeOut } from "~/lib/api/types/recipe";
@@ -183,6 +184,7 @@ definePageMeta({
 const route = useRoute();
 const auth = useMealieAuth();
 const api = useUserApi();
+const i18n = useI18n();
 
 const mealId = route.params.id as string;
 const planEntryId = route.query.planEntryId ? Number(route.query.planEntryId) : undefined;
@@ -197,9 +199,17 @@ useSeoMeta({
   title: computed(() => expanded.value?.meal.name ?? ""),
 });
 
+// the servings field sends a request per change, so only the newest answer may be shown
+let latestRequest = 0;
+
 async function load() {
+  const request = ++latestRequest;
   const { data } = await api.meals.getExpanded(mealId, { servings: servings.value ?? undefined, planEntryId });
+  if (request !== latestRequest) {
+    return;
+  }
   if (!data) {
+    alert.error(i18n.t("meal.meal-load-failed"));
     return;
   }
   expanded.value = data;

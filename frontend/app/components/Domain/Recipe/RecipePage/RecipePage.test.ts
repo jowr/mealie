@@ -6,7 +6,7 @@ import { clearPageState } from "~/composables/recipe-page/shared-state";
 import type { NoUndefinedField } from "~/lib/api/types/non-generated";
 import type { Recipe, RecipeIngredient } from "~/lib/api/types/recipe";
 
-const mocks = vi.hoisted(() => ({ updateOne: vi.fn() }));
+const mocks = vi.hoisted(() => ({ updateOne: vi.fn(), loadConversions: vi.fn() }));
 
 vi.mock("../RecipeIngredients.vue", () => ({ default: { render: () => null } }));
 vi.mock("./RecipePageParts/RecipePageEditorToolbar.vue", () => ({ default: { render: () => null } }));
@@ -38,7 +38,7 @@ vi.mock("~/composables/recipes", () => ({
   useUnitConversion: () => ({ convertIngredient: vi.fn(), convertIngredientToWeight: vi.fn() }),
 }));
 vi.mock("~/composables/store", () => ({
-  useFoodUnitConversionStore: () => ({ store: ref([]) }),
+  useFoodUnitConversionStore: () => ({ store: ref([]), ensureLoaded: mocks.loadConversions }),
 }));
 vi.mock("~/composables/use-households", () => ({
   useHouseholdSelf: () => ({ household: ref(null) }),
@@ -104,6 +104,11 @@ describe("RecipePage parsing navigation", () => {
     page.instructionForm = { validate: async () => ({ valid: true }) };
     return { page, route, replace };
   }
+
+  test("does not load the food unit conversions while ingredients are not shown by weight", async () => {
+    await mountPage();
+    expect(mocks.loadConversions).not.toHaveBeenCalled();
+  });
 
   test("keeps the renamed route after saving parsed ingredients and uses it for the next save", async () => {
     const { page, route, replace } = await mountPage();

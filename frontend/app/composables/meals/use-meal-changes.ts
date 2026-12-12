@@ -144,18 +144,46 @@ export function newAddedRow(): ChangeRow {
   };
 }
 
+/** What a row changes against its base; a cleared (null) food, quantity or unit counts as unchanged. */
+function differences(row: ChangeRow, base: IngredientFields) {
+  return {
+    food: !!row.foodId && row.foodId !== base.foodId,
+    quantity: row.quantity !== null && row.quantity !== base.quantity,
+    unit: row.unitId !== null && row.unitId !== base.unitId,
+  };
+}
+
+/**
+ * Whether a row has an empty quantity where the server needs one.
+ *
+ * An added row needs a quantity once it has a food, and a row of the recipe needs one when it had
+ * one or when its unit was changed. A cleared quantity cannot be sent, so the editor must not
+ * save such a row; it would drop the change without a word.
+ */
+export function isInvalid(row: ChangeRow): boolean {
+  if (row.removed || row.quantity !== null) {
+    return false;
+  }
+  if (row.added) {
+    return !!row.foodId;
+  }
+  return !!row.base && (row.base.quantity !== null || differences(row, row.base).unit);
+}
+
 /**
  * The smallest list of changes that turns the base rows into the edited rows.
  *
  * An untouched row gives nothing, a touched row one change, a removed added row nothing.
  * A set field that is empty counts as untouched, because the server cannot clear a quantity or unit.
+ * A row with an empty quantity it needs (see isInvalid) gives nothing either: callers check
+ * isInvalid first and do not save.
  */
 export function toChanges(rows: ChangeRow[]): MealChange[] {
   const changes: MealChange[] = [];
 
   for (const row of rows) {
     if (row.added) {
-      if (!row.removed && row.foodId) {
+      if (!row.removed && row.foodId && row.quantity !== null) {
         changes.push({
           id: row.key,
           op: "add",
@@ -177,26 +205,25 @@ export function toChanges(rows: ChangeRow[]): MealChange[] {
       continue;
     }
 
-    const quantityChanged = row.quantity !== null && row.quantity !== base.quantity;
-    const unitChanged = row.unitId !== null && row.unitId !== base.unitId;
-    if (row.foodId && row.foodId !== base.foodId) {
+    const changed = differences(row, base);
+    if (changed.food) {
       changes.push({
         id: uuid4(),
         op: "replace",
         referenceId: row.key,
         foodId: row.foodId,
-        quantity: quantityChanged ? row.quantity : null,
-        unitId: unitChanged ? row.unitId : null,
+        quantity: changed.quantity ? row.quantity : null,
+        unitId: changed.unit ? row.unitId : null,
         note: row.note !== base.note ? row.note : null,
       });
     }
-    else if (row.quantity !== null && (quantityChanged || unitChanged)) {
+    else if (row.quantity !== null && (changed.quantity || changed.unit)) {
       changes.push({
         id: uuid4(),
         op: "set_quantity",
         referenceId: row.key,
         quantity: row.quantity,
-        unitId: unitChanged ? row.unitId : null,
+        unitId: changed.unit ? row.unitId : null,
       });
     }
   }
@@ -205,5 +232,12 @@ export function toChanges(rows: ChangeRow[]): MealChange[] {
 
 /** Whether a row differs from what the recipe (with the base changes) gives. */
 export function isTouched(row: ChangeRow): boolean {
-  return row.added || row.removed || toChanges([row]).length > 0;
+  if (row.added || row.removed) {
+    return true;
+  }
+  if (!row.base) {
+    return false;
+  }
+  const changed = differences(row, row.base);
+  return changed.food || changed.quantity || changed.unit;
 }

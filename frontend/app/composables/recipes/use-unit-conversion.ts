@@ -145,10 +145,11 @@ function roundToRung(rungs: UnitRung[], magnitude: number): { rung: UnitRung; qu
 /**
  * The weight of an ingredient's own quantity in grams, or null when nothing says what it weighs.
  *
- * A unit with mass data (ounce) gives it directly. Otherwise the food's conversion for that unit
- * does ("1 clove = 5 g"), and for an ingredient without a unit the food's piece conversion. A
- * unit's volume data is no help (a cup of flour and a cup of honey weigh differently), so a volume
- * stays null unless its food has a conversion to a mass.
+ * Like the backend, a food's conversion for the ingredient's unit ("1 clove = 5 g"), or for an
+ * ingredient without a unit the food's piece conversion, overrides the unit's own data. Only then
+ * does a unit with mass data (ounce) give the weight directly. A unit's volume data is no help
+ * (a cup of flour and a cup of honey weigh differently), so a volume stays null unless its food
+ * has a conversion to a mass.
  */
 function gramsOf(ingredient: RecipeIngredient, conversions: FoodUnitConversionOut[]): number | null {
   const { quantity, unit, food } = ingredient;
@@ -156,21 +157,20 @@ function gramsOf(ingredient: RecipeIngredient, conversions: FoodUnitConversionOu
     return null;
   }
 
+  const unitId = unit ? unit.id : null;
+  if (food && !(unit && !unitId)) {
+    const conversion = conversions.find(candidate => candidate.foodId === food.id && candidate.unitId === unitId);
+    const conversionStandard = conversion ? STANDARDIZED_UNITS[conversion.standardUnit] : undefined;
+    if (conversion && conversionStandard?.dimension === "mass") {
+      return quantity * conversion.standardQuantity * conversionStandard.base;
+    }
+  }
+
   const unitStandard = unit?.standardUnit ? STANDARDIZED_UNITS[unit.standardUnit] : undefined;
   if (unit?.standardQuantity && unitStandard?.dimension === "mass") {
     return quantity * unit.standardQuantity * unitStandard.base;
   }
-
-  const unitId = unit ? unit.id : null;
-  if (!food || (unit && !unitId)) {
-    return null;
-  }
-  const conversion = conversions.find(candidate => candidate.foodId === food.id && candidate.unitId === unitId);
-  const conversionStandard = conversion ? STANDARDIZED_UNITS[conversion.standardUnit] : undefined;
-  if (!conversion || conversionStandard?.dimension !== "mass") {
-    return null;
-  }
-  return quantity * conversion.standardQuantity * conversionStandard.base;
+  return null;
 }
 
 /**
