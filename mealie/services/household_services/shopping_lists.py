@@ -63,6 +63,8 @@ class ShoppingListService:
 
     def _unit_of(self, item: ShoppingListItemBase) -> IngredientUnitOut | IngredientUnitCreate | None:
         """Return the item's unit, with the standard data of the food's conversion for that unit if one exists."""
+        # The conversion replaces the unit's own standard data. The cost: with flour + cup = 120 gram, cups and
+        # milliliters of flour no longer merge, until flour + milliliter also has a conversion.
         unit = item.unit or (self.data_matcher.units_by_id.get(item.unit_id) if item.unit_id else None)
         # a unit without id, or an id without unit, is not a piece and has no conversion to look up
         if not item.food_id or (unit and not unit.id) or (unit is None and item.unit_id):
