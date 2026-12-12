@@ -5,10 +5,11 @@ import * as vue from "vue";
 
 const addRecipes = vi.fn().mockResolvedValue({ data: true });
 const removeRecipe = vi.fn().mockResolvedValue(({ data: true }));
+const getMissingConversions = vi.fn().mockResolvedValue({ data: [] });
 
 vi.mock("~/composables/api", () => ({
   useUserApi: () => ({
-    shopping: { lists: { addRecipes, removeRecipe } },
+    shopping: { lists: { addRecipes, removeRecipe, getMissingConversions } },
   }),
 }));
 

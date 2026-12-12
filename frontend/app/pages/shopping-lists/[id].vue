@@ -70,6 +70,64 @@
       </v-card>
     </BaseDialog>
 
+    <!-- Missing unit conversions, one question at a time -->
+    <BaseDialog
+      v-model="conversionDialog"
+      bottom-sheet
+      keep-open
+      :icon="$globals.icons.units"
+      :title="$t('shopping-list.conversion-dialog-title')"
+      :submit-text="$t('general.save')"
+      :submit-disabled="!canSaveConversion"
+      :cancel-text="$t('general.close')"
+      can-submit
+      @submit="saveConversion"
+      @close="finishConversionDialog"
+    >
+      <v-card-text v-if="conversionQuestion">
+        <div class="text-caption text-medium-emphasis mb-1">
+          {{ $t('shopping-list.conversion-progress', { current: conversionStep + 1, total: conversionCount }) }}
+        </div>
+        <p class="text-body-1 mb-4">
+          {{ conversionQuestion.unit
+            ? $t('shopping-list.conversion-question', { unit: conversionQuestion.unit.name, food: conversionQuestion.food.name })
+            : $t('shopping-list.conversion-question-no-unit', { food: conversionQuestion.food.name }) }}
+        </p>
+        <v-row dense>
+          <v-col cols="5">
+            <v-number-input
+              v-model="conversionQuantity"
+              variant="underlined"
+              control-variant="hidden"
+              density="comfortable"
+              :label="$t('recipe.quantity')"
+              :min="0"
+              :precision="null"
+              hide-details
+              autofocus
+            />
+          </v-col>
+          <v-col cols="7">
+            <v-select
+              v-model="conversionStandardUnit"
+              variant="underlined"
+              density="comfortable"
+              :label="$t('data-pages.units.standard-unit')"
+              :items="standardUnitOptions"
+              item-title="text"
+              item-value="value"
+              hide-details
+            />
+          </v-col>
+        </v-row>
+      </v-card-text>
+      <template #custom-card-action>
+        <v-btn variant="text" @click="skipConversion">
+          {{ $t('shopping-list.conversion-skip') }}
+        </v-btn>
+      </template>
+    </BaseDialog>
+
     <BasePageTitle divider class="shopping-list-title">
       <template #header>
         <v-container class="px-0">
@@ -158,6 +216,28 @@
       :title="$t('shopping-list.you-are-offline')"
       :description="$t('shopping-list.you-are-offline-description')"
     />
+
+    <v-alert
+      v-if="showBanner"
+      type="info"
+      variant="tonal"
+      density="compact"
+      closable
+      class="my-2"
+      @click:close="dismissBanner"
+    >
+      <div class="d-flex flex-wrap align-center ga-2">
+        <span>{{ $t('shopping-list.combine-banner') }}</span>
+        <v-btn
+          size="small"
+          variant="outlined"
+          :disabled="isOffline"
+          @click="openConversionDialog"
+        >
+          {{ $t('shopping-list.combine-banner-action') }}
+        </v-btn>
+      </div>
+    </v-alert>
 
     <!-- Viewer -->
     <section
@@ -390,6 +470,7 @@ import ShoppingListQuickAdd from "~/components/Domain/ShoppingList/ShoppingListQ
 import ShoppingListItem from "~/components/Domain/ShoppingList/ShoppingListItem.vue";
 import { useShoppingListPage } from "~/composables/shopping-list-page/use-shopping-list-page";
 import { useLabelStore, useUnitStore, useFoodStore } from "~/composables/store";
+import { useStandardUnitOptions } from "~/composables/use-standard-unit-options";
 import { alert } from "~/composables/use-toast";
 import type { ShoppingListItemOut } from "~/lib/api/types/household";
 
@@ -474,7 +555,22 @@ const {
   clearSearch,
   visibleCheckedCount,
   hasSearchResults,
+  showBanner,
+  dismissBanner,
+  conversionDialog,
+  conversionQuestion,
+  conversionStep,
+  conversionCount,
+  conversionQuantity,
+  conversionStandardUnit,
+  canSaveConversion,
+  openConversionDialog,
+  finishConversionDialog,
+  saveConversion,
+  skipConversion,
 } = shoppingListPage;
+
+const standardUnitOptions = useStandardUnitOptions();
 
 // Once per streak of failures: the items stay queued and look saved, so this is the only sign they aren't
 watch(shoppingListPage.hasFailedWrites, (failed) => {
