@@ -68,8 +68,14 @@ class MealController(BaseUserController):
         return self.mixins.delete_one(item_id)
 
     @router.get("/{item_id}/expanded", response_model=MealExpanded)
-    def get_expanded(self, item_id: UUID4, servings: float | None = Query(None, gt=0)):
+    def get_expanded(
+        self,
+        item_id: UUID4,
+        servings: float | None = Query(None, gt=0),
+        plan_entry_id: int | None = Query(None, alias="planEntryId"),
+    ):
+        """Expand a meal; with `plan_entry_id`, use that day's servings and changes."""
         try:
-            return self.service.expand(item_id, servings)
+            return self.service.expand_plan_entry(item_id, servings, plan_entry_id)
         except MealExpansionError as e:
             raise bad_request(str(e)) from e
