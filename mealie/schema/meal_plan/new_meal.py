@@ -76,6 +76,10 @@ class PlanEntryCreate(MealieModel):
         if not (self.recipe_id or self.meal_id or self.title):
             raise ValueError(f"`recipe_id={self.recipe_id}`, `meal_id` or `title={self.title}` must be provided")
 
+        # servings of an earlier meal must not stay behind when the entry switches to a recipe
+        if self.meal_id is None:
+            self.meal_servings = None
+
         return self
 
     _validate_end_date = field_validator("end_date")(validate_end_date)

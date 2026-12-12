@@ -9,6 +9,7 @@ from mealie.schema.household.group_shopping_list import ShoppingListAddRecipePar
 from mealie.schema.recipe.recipe import RecipeDraft, RecipeOut
 from mealie.schema.recipe.recipe_food_unit_conversion import FoodUnitConversionSave
 from mealie.schema.recipe.recipe_ingredient import IngredientFoodSave, IngredientUnitSave, RecipeIngredient
+from mealie.services.household_services import meal_service
 from tests import utils
 from tests.utils import api_routes, assert_deserialize
 from tests.utils.factories import random_string
@@ -415,3 +416,116 @@ def test_add_meal_skips_foods_on_hand(api_client: TestClient, unique_user: TestU
 
     removed = remove_meal(api_client, unique_user, shopping_list.id, added["mealReferences"][0]["id"])
     assert removed["listItems"] == []
+
+
+def test_remove_meal_drops_list_reference_of_recipe_whose_item_is_gone(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    food, unit = new_food(unique_user), new_unit(unique_user)
+    recipe = new_recipe(unique_user, [RecipeIngredient(food=food, unit=unit, quantity=100)])
+    meal = post_meal(api_client, unique_user, [recipe_item(recipe)])
+
+    add_recipe(api_client, unique_user, shopping_list.id, recipe)
+    merged = add_meal(api_client, unique_user, shopping_list.id, meal["id"])
+
+    # the item is edited by hand to less than the meal put on it, so removing the meal deletes it
+    item = merged["listItems"][0]
+    item["quantity"] = 50
+    response = api_client.put(
+        api_routes.households_shopping_items_item_id(item["id"]), json=item, headers=unique_user.token
+    )
+    assert response.status_code == 200
+
+    emptied = remove_meal(api_client, unique_user, shopping_list.id, merged["mealReferences"][0]["id"])
+    assert emptied["listItems"] == []
+    assert emptied["recipeReferences"] == []
+
+
+def test_merge_food_and_unit_keeps_meal_removable(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    from_food, to_food = new_food(unique_user), new_food(unique_user)
+    from_unit, to_unit = new_unit(unique_user), new_unit(unique_user)
+    meal = post_meal(
+        api_client,
+        unique_user,
+        [{"itemType": "food", "foodId": str(from_food.id), "unitId": str(from_unit.id), "quantity": 2}],
+    )
+    added = add_meal(api_client, unique_user, shopping_list.id, meal["id"])
+
+    response = api_client.put(
+        api_routes.foods_merge,
+        json={"fromFood": str(from_food.id), "toFood": str(to_food.id)},
+        headers=unique_user.token,
+    )
+    assert response.status_code == 200
+    response = api_client.put(
+        api_routes.units_merge,
+        json={"fromUnit": str(from_unit.id), "toUnit": str(to_unit.id)},
+        headers=unique_user.token,
+    )
+    assert response.status_code == 200
+
+    emptied = remove_meal(api_client, unique_user, shopping_list.id, added["mealReferences"][0]["id"])
+    assert emptied["listItems"] == []
+
+
+def test_add_meal_with_plan_entry_of_another_household_is_not_found(
+    api_client: TestClient, unique_user: TestUser, h2_user: TestUser, shopping_list: ShoppingListOut
+):
+    meal = post_meal(api_client, unique_user, [])
+    other_meal = post_meal(api_client, h2_user, [])
+    entry = assert_deserialize(
+        api_client.post(
+            api_routes.households_mealplans,
+            json={"date": datetime.now(tzlocal()).date().isoformat(), "mealId": other_meal["id"]},
+            headers=h2_user.token,
+        ),
+        201,
+    )
+
+    add_meal(api_client, unique_user, shopping_list.id, meal["id"], expected=404, planEntryId=entry["id"])
+    assert get_list(api_client, unique_user, shopping_list.id)["mealReferences"] == []
+
+
+def test_meal_with_the_same_recipe_twice_is_added_and_removed(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    food, unit = new_food(unique_user), new_unit(unique_user)
+    recipe = new_recipe(unique_user, [RecipeIngredient(food=food, unit=unit, quantity=100)])
+    meal = post_meal(api_client, unique_user, [recipe_item(recipe), recipe_item(recipe, scale=0.5)])
+
+    added = add_meal(api_client, unique_user, shopping_list.id, meal["id"])
+    assert quantities(added) == [(str(food.id), str(unit.id), 300)]  # scales 2 and 1
+
+    emptied = remove_meal(api_client, unique_user, shopping_list.id, added["mealReferences"][0]["id"])
+    assert emptied["listItems"] == []
+    assert emptied["recipeReferences"] == []
+
+
+def test_meal_with_a_sub_recipe_is_added_and_removed(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    food, sub_food = new_food(unique_user), new_food(unique_user)
+    sub_recipe = new_recipe(unique_user, [RecipeIngredient(food=sub_food, quantity=3)])
+    recipe = new_recipe(
+        unique_user,
+        [RecipeIngredient(food=food, quantity=1), RecipeIngredient(note="sub", referenced_recipe=sub_recipe)],
+    )
+    meal = post_meal(api_client, unique_user, [recipe_item(recipe)])
+
+    added = add_meal(api_client, unique_user, shopping_list.id, meal["id"])
+    assert len(added["listItems"]) == 2
+
+    emptied = remove_meal(api_client, unique_user, shopping_list.id, added["mealReferences"][0]["id"])
+    assert emptied["listItems"] == []
+    assert emptied["recipeReferences"] == []
+
+
+def test_add_meal_that_cannot_be_expanded_is_a_bad_request(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut, monkeypatch: pytest.MonkeyPatch
+):
+    meal = post_meal(api_client, unique_user, [{"itemType": "note", "note": "x"}])
+    monkeypatch.setattr(meal_service, "MAX_ENTRIES", 0)
+
+    add_meal(api_client, unique_user, shopping_list.id, meal["id"], expected=400)
