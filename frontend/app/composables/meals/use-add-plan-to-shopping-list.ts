@@ -57,8 +57,6 @@ export function useAddPlanToShoppingList(plan: MaybeRefOrGetter<{ recipes: Scale
   }
 
   return {
-    recipes,
-    meals,
     hasEntries,
     loading,
     adding,

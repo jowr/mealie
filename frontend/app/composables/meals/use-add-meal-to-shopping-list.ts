@@ -69,5 +69,5 @@ export function useAddMealToShoppingList() {
     return !!data;
   }
 
-  return { shoppingLists, pickerOpen: open, target, adding, pickList, addToList };
+  return { shoppingLists, pickerOpen: open, adding, pickList, addToList };
 }

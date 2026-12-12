@@ -81,6 +81,16 @@ describe("use-shopping-list-conversions", () => {
     expect(createOne).toHaveBeenLastCalledWith({ foodId: "onion", unitId: null, standardQuantity: 150, standardUnit: "gram" });
   });
 
+  test("a double click saves the answer once", async () => {
+    const c = setup();
+    await vi.waitFor(() => expect(c.showBanner.value).toBe(true));
+    c.openConversionDialog();
+    c.conversionQuantity.value = 5;
+
+    await Promise.all([c.saveConversion(), c.saveConversion()]);
+    expect(createOne).toHaveBeenCalledTimes(1);
+  });
+
   test("a failed save keeps the question open and is not counted as an answer", async () => {
     const c = setup();
     await vi.waitFor(() => expect(c.showBanner.value).toBe(true));
