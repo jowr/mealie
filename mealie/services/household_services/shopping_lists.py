@@ -25,6 +25,7 @@ from mealie.schema.household.group_shopping_list import (
     ShoppingListOut,
     ShoppingListSave,
 )
+from mealie.schema.recipe.recipe_food_unit_conversion import FoodUnitConversionOut
 from mealie.schema.recipe.recipe_ingredient import (
     IngredientFoodOut,
     IngredientUnitCreate,
@@ -46,12 +47,30 @@ class ShoppingListService:
         self.list_item_refs = repos.group_shopping_list_item_references
         self.list_refs = repos.group_shopping_list_recipe_refs
         self.data_matcher = DataMatcher(self.repos, food_fuzzy_match_threshold=self.DEFAULT_FOOD_FUZZY_MATCH_THRESHOLD)
+        self._conversions: dict[tuple[UUID4, UUID4], FoodUnitConversionOut] | None = None
+
+    @property
+    def conversions(self) -> dict[tuple[UUID4, UUID4], FoodUnitConversionOut]:
+        """Food unit conversions of the group, by (food_id, unit_id); loaded on first use"""
+        if self._conversions is None:
+            all_conversions = self.repos.food_unit_conversions.page_all(PaginationQuery(page=1, per_page=-1)).items
+            self._conversions = {(c.food_id, c.unit_id): c for c in all_conversions}
+        return self._conversions
 
     def _unit_of(self, item: ShoppingListItemBase) -> IngredientUnitOut | IngredientUnitCreate | None:
-        """The item's unit, looked up by id when only the id is set."""
-        if item.unit:
-            return item.unit
-        return self.data_matcher.units_by_id.get(item.unit_id) if item.unit_id else None
+        """Return the item's unit, with the standard data of the food's conversion for that unit if one exists."""
+        unit = item.unit or (self.data_matcher.units_by_id.get(item.unit_id) if item.unit_id else None)
+        if not (unit and unit.id and item.food_id):
+            return unit
+
+        conversion = self.conversions.get((item.food_id, unit.id))
+        if not conversion:
+            return unit
+
+        # a copy, so the shared unit keeps its own standard data
+        return unit.model_copy(
+            update={"standard_quantity": conversion.standard_quantity, "standard_unit": conversion.standard_unit.value}
+        )
 
     def can_merge(self, item1: ShoppingListItemBase, item2: ShoppingListItemBase) -> bool:
         """Check to see if this item can be merged with another item"""
@@ -537,7 +556,20 @@ class ShoppingListService:
 
                 # since this is the same recipe, we combine the quanities, rather than the scales
                 # all items will have exactly one recipe reference
-                if ingredient.quantity:
+                if ingredient.quantity and existing_item.unit_id != new_item.unit_id:
+                    # can_merge only passes different units when both convert, so both have standard data
+                    existing_unit = cast(IngredientUnitOut, self._unit_of(existing_item))
+                    new_unit = cast(IngredientUnitOut, self._unit_of(new_item))
+                    merged_qty, merged_unit = merge_quantity_and_unit(
+                        new_item.quantity, new_unit, existing_item.quantity, existing_unit
+                    )
+                    self._convert_recipe_quantities(existing_item, existing_unit, merged_unit)
+                    self._convert_recipe_quantities(new_item, new_unit, merged_unit)
+                    existing_item.quantity = merged_qty
+                    existing_item.unit_id = merged_unit.id
+                    existing_item.unit = merged_unit
+                    existing_item.recipe_references[0].recipe_quantity += new_item.recipe_references[0].recipe_quantity
+                elif ingredient.quantity:
                     existing_item.quantity += ingredient.quantity * scale
                     existing_item.recipe_references[0].recipe_quantity += ingredient.quantity  # type: ignore
 
