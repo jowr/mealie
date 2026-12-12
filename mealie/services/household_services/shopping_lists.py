@@ -891,17 +891,7 @@ class ShoppingListService:
 
         self._require_lists_in_scope([list_id])
 
-        meal_service = MealService(self.repos)
-        if meal_service.meals.get_one(meal_id) is None:
-            raise not_found()
-
-        if plan_entry_id is not None:
-            entry = self.repos.meals.get_one(plan_entry_id)
-            if entry is None or entry.meal_id != meal_id:
-                raise not_found()
-            servings = servings or entry.meal_servings
-
-        expanded = meal_service.expand(meal_id, servings)
+        expanded = MealService(self.repos).expand_plan_entry(meal_id, servings, plan_entry_id)
 
         items: list[ShoppingListItemCreate] = []
         for expanded_recipe in expanded.recipes:

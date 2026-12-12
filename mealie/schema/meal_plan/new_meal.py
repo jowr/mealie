@@ -4,7 +4,15 @@ from enum import StrEnum
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import UUID4, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    UUID4,
+    ConfigDict,
+    Field,
+    FieldSerializationInfo,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 from pydantic_core.core_schema import ValidationInfo
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import LoaderOption
@@ -13,7 +21,7 @@ from mealie.db.models.household import GroupMealPlan
 from mealie.db.models.users.users import User
 from mealie.schema._mealie import MealieModel
 from mealie.schema._mealie.mealie_model import MealieOutModel, UpdatedAtField
-from mealie.schema.household.meal import MealSummary
+from mealie.schema.household.meal import MealChange, MealSummary, dump_changes
 from mealie.schema.recipe.recipe import RecipeSummary
 from mealie.schema.response.pagination import PaginationBase
 
@@ -69,12 +77,25 @@ class PlanEntryCreate(MealieModel):
     meal_servings: float | None = Field(None, gt=0)
     """Number of servings planned for the meal; the meal's own servings when empty"""
 
+    meal_changes: dict[UUID4, list[MealChange]] | None = None
+    """Changes for this day by meal item id, applied after the meal's own; only with meal_id"""
+
+    @field_serializer("meal_changes")
+    def _serialize_meal_changes(
+        self, meal_changes: dict[UUID4, list[MealChange]] | None, info: FieldSerializationInfo
+    ) -> dict[str, list[dict]] | None:
+        if meal_changes is None:
+            return None
+        return {str(item_id): dump_changes(changes, info) for item_id, changes in meal_changes.items()}
+
     @model_validator(mode="after")
     def recipe_or_meal_or_title(self) -> Self:
         if self.recipe_id and self.meal_id:
             raise ValueError("`recipe_id` and `meal_id` cannot both be set")
         if not (self.recipe_id or self.meal_id or self.title):
             raise ValueError(f"`recipe_id={self.recipe_id}`, `meal_id` or `title={self.title}` must be provided")
+        if not self.meal_id:
+            self.meal_changes = None
 
         # servings of an earlier meal must not stay behind when the entry switches to a recipe
         if self.meal_id is None:
