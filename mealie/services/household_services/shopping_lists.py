@@ -1,10 +1,11 @@
 from collections.abc import Iterable
 from typing import cast
 
-from pydantic import UUID4
+from pydantic import UUID4, BaseModel
 from sqlalchemy import select
 
 from mealie.core.exceptions import UnexpectedNone
+from mealie.db.models.household.shopping_list import ShoppingListMealReference
 from mealie.db.models.recipe.ingredient import RecipeIngredientModel
 from mealie.repos.all_repositories import get_repositories
 from mealie.repos.repository_factory import AllRepositories
@@ -34,11 +35,38 @@ from mealie.schema.recipe.recipe_ingredient import (
     RecipeIngredient,
 )
 from mealie.schema.response.pagination import OrderDirection, PaginationQuery
+from mealie.services.household_services.meal_service import MealService
 from mealie.services.parser_services._base import DataMatcher
 from mealie.services.parser_services.parser_utils import UnitConverter, merge_quantity_and_unit
 
 # name of the stand-in unit for a food that is counted in pieces and has a conversion without a unit
 PIECE_UNIT_NAME = ""
+
+SCALE_TOLERANCE = 1e-9
+QUANTITY_TOLERANCE = 1e-6
+
+
+class RecipeContribution(BaseModel):
+    recipe_id: UUID4
+    scale: float
+
+
+class ItemContribution(BaseModel):
+    """One list item as a meal created it, before merging with other items"""
+
+    food_id: UUID4 | None
+    unit_id: UUID4 | None
+    note: str | None
+    quantity: float
+    recipe_id: UUID4 | None
+    recipe_scale: float | None
+
+
+class MealContributions(BaseModel):
+    """What a meal put on a shopping list; stored on the meal reference to take it off again"""
+
+    recipes: list[RecipeContribution]
+    items: list[ItemContribution]
 
 
 class ShoppingListService:
@@ -50,6 +78,7 @@ class ShoppingListService:
         self.list_items = repos.group_shopping_list_item
         self.list_item_refs = repos.group_shopping_list_item_references
         self.list_refs = repos.group_shopping_list_recipe_refs
+        self.list_meal_refs = repos.group_shopping_list_meal_refs
         self.data_matcher = DataMatcher(self.repos, food_fuzzy_match_threshold=self.DEFAULT_FOOD_FUZZY_MATCH_THRESHOLD)
         self._conversions: dict[tuple[UUID4, UUID4 | None], FoodUnitConversionOut] | None = None
 
@@ -727,20 +756,47 @@ class ShoppingListService:
             )
         ]
         item_changes = self.bulk_create_items(items_to_create)
+        updated_list = self._raise_list_recipe_references(
+            list_id, [(recipe.recipe_id, recipe.recipe_increment_quantity) for recipe in recipe_items]
+        )
+        return updated_list, item_changes
+
+    def _raise_list_recipe_references(
+        self, list_id: UUID4, increments: Iterable[tuple[UUID4, float]]
+    ) -> ShoppingListOut:
+        """Raise the list-level recipe references by (recipe id, quantity) and return the updated list."""
         updated_list = cast(ShoppingListOut, self.shopping_lists.get_one(list_id))
 
-        # update list-level recipe references
         list_data = updated_list.model_dump()
         list_refs: list[dict] = list_data["recipe_references"]
-        for recipe in recipe_items:
-            existing_ref = next((ref for ref in list_refs if ref["recipe_id"] == recipe.recipe_id), None)
+        for recipe_id, increment in increments:
+            existing_ref = next((ref for ref in list_refs if ref["recipe_id"] == recipe_id), None)
             if existing_ref:
-                existing_ref["recipe_quantity"] += recipe.recipe_increment_quantity
+                existing_ref["recipe_quantity"] += increment
             else:
-                list_refs.append({"recipe_id": recipe.recipe_id, "recipe_quantity": recipe.recipe_increment_quantity})
+                list_refs.append({"recipe_id": recipe_id, "recipe_quantity": increment})
 
-        updated_list = self.shopping_lists.update(updated_list.id, list_data)
-        return updated_list, item_changes
+        return self.shopping_lists.update(updated_list.id, list_data)
+
+    def _lower_list_recipe_references(self, list_id: UUID4, decrements: Iterable[tuple[UUID4, float]]) -> None:
+        """Lower the list-level recipe references by (recipe id, quantity) and delete those that reach 0."""
+        totals: dict[UUID4, float] = {}
+        for recipe_id, decrement in decrements:
+            totals[recipe_id] = totals.get(recipe_id, 0) + decrement
+
+        shopping_list = cast(ShoppingListOut, self.shopping_lists.get_one(list_id))
+        for recipe_ref in shopping_list.recipe_references:
+            if recipe_ref.recipe_id not in totals or recipe_ref.recipe_quantity is None:
+                continue
+
+            recipe_ref.recipe_quantity -= totals[recipe_ref.recipe_id]
+
+            # a sum of float scales can leave a tiny remainder
+            if recipe_ref.recipe_quantity <= SCALE_TOLERANCE:
+                self.list_refs.delete(recipe_ref.id)
+
+            else:
+                self.list_refs.update(recipe_ref.id, recipe_ref)
 
     def remove_recipe_ingredients_from_list(
         self, list_id: UUID4, recipe_id: UUID4, recipe_decrement: float = 1
@@ -817,23 +873,188 @@ class ShoppingListService:
             deleted_items=response_update.deleted_items + response_delete.deleted_items,
         )
 
-        # Decrement the list recipe reference count
-        updated_list = self.shopping_lists.get_one(shopping_list.id)
-        for recipe_ref in updated_list.recipe_references:  # type: ignore
-            if recipe_ref.recipe_id != recipe_id or recipe_ref.recipe_quantity is None:
-                continue
-
-            recipe_ref.recipe_quantity -= recipe_decrement
-
-            if recipe_ref.recipe_quantity <= 0.0:
-                self.list_refs.delete(recipe_ref.id)
-
-            else:
-                self.list_refs.update(recipe_ref.id, recipe_ref)
-
-            break
+        self._lower_list_recipe_references(shopping_list.id, [(recipe_id, recipe_decrement)])
 
         return self.shopping_lists.get_one(shopping_list.id), items  # type: ignore
+
+    def add_meal_to_list(
+        self, list_id: UUID4, meal_id: UUID4, servings: float | None, plan_entry_id: int | None
+    ) -> tuple[ShoppingListOut, ShoppingListItemsCollectionOut]:
+        """
+        Add everything a meal needs to a list, scaled to `servings`, and remember it as a meal reference
+
+        `servings` defaults to the servings of the plan entry, then to those of the meal.
+        Returns a tuple of:
+        - Updated Shopping List
+        - Impacted Shopping List Items
+        """
+
+        self._require_lists_in_scope([list_id])
+
+        meal_service = MealService(self.repos)
+        if meal_service.meals.get_one(meal_id) is None:
+            raise not_found()
+
+        if plan_entry_id is not None:
+            entry = self.repos.meals.get_one(plan_entry_id)
+            if entry is None or entry.meal_id != meal_id:
+                raise not_found()
+            servings = servings or entry.meal_servings
+
+        expanded = meal_service.expand(meal_id, servings)
+
+        items: list[ShoppingListItemCreate] = []
+        for expanded_recipe in expanded.recipes:
+            items.extend(
+                self.get_shopping_list_items_from_recipe(
+                    list_id,
+                    cast(UUID4, expanded_recipe.recipe.id),
+                    expanded_recipe.scale,
+                    recipe_ingredients=expanded_recipe.ingredients,
+                    skip_on_hand=True,
+                )
+            )
+        for expanded_food in expanded.foods:
+            if self._is_on_hand(list_id, expanded_food.food):
+                continue
+            items.append(
+                ShoppingListItemCreate(
+                    shopping_list_id=list_id,
+                    note=expanded_food.note,
+                    quantity=expanded_food.quantity,
+                    food_id=expanded_food.food.id,
+                    label_id=expanded_food.food.label_id,
+                    unit_id=expanded_food.unit.id if expanded_food.unit else None,
+                )
+            )
+
+        # recorded before saving, because merging changes the items
+        contributions = MealContributions(
+            recipes=[RecipeContribution(recipe_id=cast(UUID4, r.recipe.id), scale=r.scale) for r in expanded.recipes],
+            items=[
+                ItemContribution(
+                    food_id=item.food_id,
+                    unit_id=item.unit_id,
+                    note=item.note,
+                    quantity=item.quantity,
+                    recipe_id=item.recipe_references[0].recipe_id if item.recipe_references else None,
+                    recipe_scale=item.recipe_references[0].recipe_scale if item.recipe_references else None,
+                )
+                for item in items
+            ],
+        )
+
+        item_changes = self.bulk_create_items(items)
+        self._raise_list_recipe_references(list_id, [(r.recipe_id, r.scale) for r in contributions.recipes])
+        self.list_meal_refs.create(
+            {
+                "shopping_list_id": list_id,
+                "meal_id": meal_id,
+                "meal_name": expanded.meal.name,
+                "servings": expanded.servings,
+                "contributions": contributions.model_dump(mode="json"),
+            }
+        )
+
+        return cast(ShoppingListOut, self.shopping_lists.get_one(list_id)), item_changes
+
+    def _find_item_for_contribution(
+        self, items: list[ShoppingListItemOut], contribution: ItemContribution, list_id: UUID4
+    ) -> tuple[ShoppingListItemOut, float] | None:
+        """Return the item a contribution was merged into and how many of the item's unit one contributed unit is."""
+        as_item = ShoppingListItemCreate(
+            shopping_list_id=list_id,
+            food_id=contribution.food_id,
+            unit_id=contribution.unit_id,
+            note=contribution.note,
+            quantity=contribution.quantity,
+        )
+        from_unit = self._unit_of(as_item)
+
+        convertible: tuple[ShoppingListItemOut, float] | None = None
+        for item in items:
+            if contribution.food_id:
+                if item.food_id != contribution.food_id:
+                    continue
+            elif item.food_id or (item.note or None) != (contribution.note or None):
+                continue
+
+            if item.unit_id == contribution.unit_id:
+                return item, 1.0
+
+            to_unit = self._unit_of(item)
+            if convertible or not (from_unit and from_unit.standard_unit and to_unit and to_unit.standard_unit):
+                continue
+            if UnitConverter().can_convert(from_unit.standard_unit, to_unit.standard_unit):
+                convertible = (item, self._conversion_factor(from_unit, to_unit))
+
+        return convertible
+
+    def remove_meal_from_list(
+        self, list_id: UUID4, reference_id: UUID4
+    ) -> tuple[ShoppingListOut, ShoppingListItemsCollectionOut]:
+        """
+        Take what a meal added off a list again, using the contributions stored on its meal reference
+
+        Contributions whose item was checked off or deleted are skipped.
+        Returns a tuple of:
+        - Updated Shopping List
+        - Impacted Shopping List Items
+        """
+
+        self._require_lists_in_scope([list_id])
+        shopping_list = cast(ShoppingListOut, self.shopping_lists.get_one(list_id))
+        if reference_id not in {ref.id for ref in shopping_list.meal_references}:
+            raise not_found()
+
+        # the contributions are not part of the API schema, so read them from the row itself
+        row = self.repos.session.get(ShoppingListMealReference, reference_id)
+        contributions = MealContributions.model_validate(row.contributions if row else None)
+
+        items = self._unchecked_items(list_id)
+        touched: dict[UUID4, ShoppingListItemOut] = {}
+        for contribution in contributions.items:
+            found = self._find_item_for_contribution(items, contribution, list_id)
+            if found is None:
+                continue
+
+            item, factor = found
+            item.quantity -= contribution.quantity * factor
+            if contribution.recipe_id:
+                for ref in item.recipe_references:
+                    if ref.recipe_id != contribution.recipe_id:
+                        continue
+                    ref.recipe_scale = (1 if ref.recipe_scale is None else ref.recipe_scale) - (
+                        1 if contribution.recipe_scale is None else contribution.recipe_scale
+                    )
+                    if ref.recipe_scale <= SCALE_TOLERANCE:
+                        item.recipe_references.remove(ref)
+                    break
+            touched[item.id] = item
+
+        update_items: list[ShoppingListItemUpdateBulk] = []
+        delete_ids: list[UUID4] = []
+        for item in touched.values():
+            if abs(item.quantity) < QUANTITY_TOLERANCE:
+                item.quantity = 0
+            # like removing a recipe: an item that is empty but still has recipe references stays
+            if item.quantity < 0 or (item.quantity == 0 and not item.recipe_references):
+                delete_ids.append(item.id)
+            else:
+                update_items.append(item.cast(ShoppingListItemUpdateBulk))
+
+        # not bulk_update_items: it merges the items it is given and restores recipe references, and these
+        # items are already exactly what they should be
+        updated_items = self.list_items.update_many(update_items) if update_items else []
+        deleted_items = self.list_items.delete_many(delete_ids) if delete_ids else []
+
+        self._lower_list_recipe_references(list_id, [(r.recipe_id, r.scale) for r in contributions.recipes])
+        self.list_meal_refs.delete(reference_id)
+
+        return (
+            cast(ShoppingListOut, self.shopping_lists.get_one(list_id)),
+            ShoppingListItemsCollectionOut(created_items=[], updated_items=updated_items, deleted_items=deleted_items),
+        )
 
     def create_one_list(self, data: ShoppingListCreate, owner_id: UUID4):
         create_data = data.cast(ShoppingListSave, group_id=self.repos.group_id, user_id=owner_id)

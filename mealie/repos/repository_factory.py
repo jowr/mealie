@@ -23,6 +23,7 @@ from mealie.db.models.household.shopping_list import (
     ShoppingList,
     ShoppingListItem,
     ShoppingListItemRecipeReference,
+    ShoppingListMealReference,
     ShoppingListMultiPurposeLabel,
     ShoppingListRecipeReference,
 )
@@ -58,6 +59,7 @@ from mealie.schema.household.group_recipe_action import GroupRecipeActionOut
 from mealie.schema.household.group_shopping_list import (
     ShoppingListItemOut,
     ShoppingListItemRecipeRefOut,
+    ShoppingListMealRefOut,
     ShoppingListMultiPurposeLabelOut,
     ShoppingListOut,
     ShoppingListRecipeRefOut,
@@ -539,6 +541,19 @@ class AllRepositories:
             PK_ID,
             ShoppingListRecipeReference,
             ShoppingListRecipeRefOut,
+            group_id=self.group_id,
+            household_id=self.household_id,
+        )
+
+    @cached_property
+    def group_shopping_list_meal_refs(
+        self,
+    ) -> HouseholdRepositoryGeneric[ShoppingListMealRefOut, ShoppingListMealReference]:
+        return HouseholdRepositoryGeneric(
+            self.session,
+            PK_ID,
+            ShoppingListMealReference,
+            ShoppingListMealRefOut,
             group_id=self.group_id,
             household_id=self.household_id,
         )
