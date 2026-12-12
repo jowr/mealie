@@ -264,6 +264,9 @@ class IngredientFoodModel(SqlAlchemyBase, BaseMixins):
     )
 
     label_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("multi_purpose_labels.id"), index=True)
+    shopping_unit_id: FilterableColumn[GUID | None] = mapped_column(
+        GUID, ForeignKey("ingredient_units.id", ondelete="SET NULL"), index=True
+    )
     label: Mapped[MultiPurposeLabel | None] = orm.relationship(MultiPurposeLabel, uselist=False, back_populates="foods")
 
     # Automatically updated by sqlalchemy event, do not write to this manually
@@ -400,8 +403,11 @@ class IngredientFoodUnitConversionModel(SqlAlchemyBase, BaseMixins):
     group_id: FilterableColumn[GUID] = mapped_column(GUID, ForeignKey("groups.id"), nullable=False, index=True)
     food_id: FilterableColumn[GUID] = mapped_column(GUID, ForeignKey("ingredient_foods.id"), nullable=False, index=True)
     food: Mapped[IngredientFoodModel] = orm.relationship("IngredientFoodModel", back_populates="unit_conversions")
-    unit_id: FilterableColumn[GUID] = mapped_column(GUID, ForeignKey("ingredient_units.id"), nullable=False, index=True)
-    unit: Mapped[IngredientUnitModel] = orm.relationship("IngredientUnitModel", back_populates="unit_conversions")
+    # no unit means one piece of the food, as in "2 onions"
+    unit_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("ingredient_units.id"), index=True)
+    unit: Mapped[IngredientUnitModel | None] = orm.relationship(
+        "IngredientUnitModel", back_populates="unit_conversions"
+    )
 
     standard_quantity: FilterableColumn[float] = mapped_column(Float, nullable=False)
     standard_unit: FilterableColumn[str] = mapped_column(String, nullable=False)

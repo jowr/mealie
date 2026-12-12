@@ -144,6 +144,12 @@ class RepositoryFood(GroupRepositoryGeneric[IngredientFoodOut, IngredientFoodMod
             update(ShoppingListItem).where(ShoppingListItem.food_id == from_food).values(food_id=to_food)
         )
 
+        # a unit conversion moves to the kept food, unless that food already has one for the unit
+        kept_unit_ids = {conversion.unit_id for conversion in to_model.unit_conversions}
+        for conversion in list(from_model.unit_conversions):
+            if conversion.unit_id not in kept_unit_ids:
+                to_model.unit_conversions.append(conversion)
+
         try:
             self.session.delete(from_model)
             self.session.commit()

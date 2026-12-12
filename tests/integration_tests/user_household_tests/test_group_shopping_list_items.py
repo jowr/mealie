@@ -12,7 +12,13 @@ from mealie.schema.household.group_shopping_list import (
     ShoppingListOut,
     ShoppingListSave,
 )
-from mealie.schema.recipe.recipe_ingredient import IngredientFoodSave, IngredientUnitOut
+from mealie.schema.recipe.recipe_food_unit_conversion import FoodUnitConversionSave
+from mealie.schema.recipe.recipe_ingredient import (
+    IngredientFoodOut,
+    IngredientFoodSave,
+    IngredientUnitOut,
+    IngredientUnitSave,
+)
 from tests import utils
 from tests.utils import api_routes
 from tests.utils.factories import random_int, random_string
@@ -1022,3 +1028,107 @@ def test_shopping_list_items_create_and_move_within_own_lists(
     )
     collection = utils.assert_deserialize(response, 200)
     assert collection["updatedItems"][0]["shoppingListId"] == str(second_list.id)
+
+
+def _onion_with_piece_conversion(user: TestUser) -> tuple[IngredientFoodOut, IngredientUnitOut]:
+    """An onion where one piece is 150 gram, and the gram unit"""
+    database = user.repos
+    food = database.ingredient_foods.create(IngredientFoodSave(name=random_string(10), group_id=user.group_id))
+    gram = database.ingredient_units.create(
+        IngredientUnitSave(name=random_string(10), group_id=user.group_id, standard_quantity=1, standard_unit="gram")
+    )
+    database.food_unit_conversions.create(
+        FoodUnitConversionSave(
+            food_id=food.id, unit_id=None, standard_quantity=150, standard_unit="gram", group_id=user.group_id
+        )
+    )
+    return food, gram
+
+
+def _set_shopping_unit(api_client: TestClient, user: TestUser, food: IngredientFoodOut, unit: IngredientUnitOut):
+    response = api_client.put(
+        api_routes.foods_item_id(food.id),
+        json={"name": food.name, "shoppingUnitId": str(unit.id)},
+        headers=user.token,
+    )
+    assert response.status_code == 200
+
+
+def _add_piece_and_gram_items(
+    api_client: TestClient,
+    user: TestUser,
+    shopping_list: ShoppingListOut,
+    food: IngredientFoodOut,
+    gram: IngredientUnitOut,
+) -> list[dict]:
+    """Add 2 pieces and 300 gram of one food in a single bulk call and return the created items"""
+    items = [
+        create_item(shopping_list.id, food_id=str(food.id), quantity=2),
+        create_item(shopping_list.id, food_id=str(food.id), unit_id=str(gram.id), quantity=300),
+    ]
+    response = api_client.post(api_routes.households_shopping_items_create_bulk, json=items, headers=user.token)
+    return utils.assert_deserialize(response, 201)["createdItems"]
+
+
+def test_shopping_list_piece_and_gram_merge_into_pieces(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    food, gram = _onion_with_piece_conversion(unique_user)
+
+    created = _add_piece_and_gram_items(api_client, unique_user, shopping_list, food, gram)
+
+    # 300 gram is 2 pieces at 150 gram each, so the list keeps the food in pieces
+    assert len(created) == 1
+    assert created[0]["quantity"] == 4
+    assert created[0]["unitId"] is None
+    assert created[0]["unit"] is None
+
+
+def test_shopping_list_piece_and_gram_merge_into_shopping_unit(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    food, gram = _onion_with_piece_conversion(unique_user)
+    _set_shopping_unit(api_client, unique_user, food, gram)
+
+    created = _add_piece_and_gram_items(api_client, unique_user, shopping_list, food, gram)
+
+    # 4 pieces at 150 gram each is 600 gram, the food's shopping unit
+    assert len(created) == 1
+    assert created[0]["quantity"] == pytest.approx(600)
+    assert created[0]["unitId"] == str(gram.id)
+
+
+def test_shopping_list_single_piece_item_becomes_shopping_unit(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    food, gram = _onion_with_piece_conversion(unique_user)
+    _set_shopping_unit(api_client, unique_user, food, gram)
+
+    item = create_item(shopping_list.id, food_id=str(food.id), quantity=2)
+    response = api_client.post(api_routes.households_shopping_items_create_bulk, json=[item], headers=unique_user.token)
+    created = utils.assert_deserialize(response, 201)["createdItems"]
+
+    assert len(created) == 1
+    assert created[0]["quantity"] == pytest.approx(300)
+    assert created[0]["unitId"] == str(gram.id)
+
+
+def test_shopping_list_shopping_unit_that_does_not_convert_is_ignored(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    food, _ = _onion_with_piece_conversion(unique_user)
+    cup = unique_user.repos.ingredient_units.create(
+        IngredientUnitSave(
+            name=random_string(10), group_id=unique_user.group_id, standard_quantity=1, standard_unit="cup"
+        )
+    )
+    _set_shopping_unit(api_client, unique_user, food, cup)
+
+    item = create_item(shopping_list.id, food_id=str(food.id), quantity=2)
+    response = api_client.post(api_routes.households_shopping_items_create_bulk, json=[item], headers=unique_user.token)
+    created = utils.assert_deserialize(response, 201)["createdItems"]
+
+    # gram of a piece cannot become cup, so the item keeps its pieces
+    assert len(created) == 1
+    assert created[0]["quantity"] == 2
+    assert created[0]["unitId"] is None
