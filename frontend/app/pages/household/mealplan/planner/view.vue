@@ -114,9 +114,15 @@ const props = defineProps<{
   actions: ReturnType<typeof useMealplans>["actions"];
 }>();
 
-// the entries carry only a summary of their meal, so the recipes of each come from the meal list
+// the entries carry only a summary of their meal, so the recipes of each come from the meal list;
+// loaded only when the plan holds a meal, so a household without meals makes no extra request
 const { meals, refresh: refreshMeals } = useMeals();
-refreshMeals();
+const plannedMealIds = computed(() =>
+  props.mealplans.flatMap(day => day.meals.map(entry => entry.mealId ?? "")).filter(Boolean).join(","),
+);
+watch(plannedMealIds, (ids) => {
+  if (ids) refreshMeals();
+}, { immediate: true });
 
 const dialog = reactive({
   open: false,

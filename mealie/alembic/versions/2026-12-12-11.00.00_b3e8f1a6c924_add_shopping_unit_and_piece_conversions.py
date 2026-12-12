@@ -35,9 +35,20 @@ def upgrade():
             ondelete="SET NULL",
         )
 
+    # the unique constraint ignores a NULL unit_id, so one piece conversion per food needs its own index
+    op.create_index(
+        "ix_ingredient_food_unit_conversions_piece",
+        "ingredient_food_unit_conversions",
+        ["food_id"],
+        unique=True,
+        sqlite_where=sa.text("unit_id IS NULL"),
+        postgresql_where=sa.text("unit_id IS NULL"),
+    )
+
 
 def downgrade():
     # rows without a unit cannot exist once unit_id is NOT NULL again
+    op.drop_index("ix_ingredient_food_unit_conversions_piece", table_name="ingredient_food_unit_conversions")
     op.execute(sa.text("DELETE FROM ingredient_food_unit_conversions WHERE unit_id IS NULL"))
 
     with op.batch_alter_table("ingredient_foods", schema=None) as batch_op:

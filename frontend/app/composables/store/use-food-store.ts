@@ -25,6 +25,7 @@ export const useFoodData = function () {
     description: "",
     extras: {},
     labelId: null,
+    shoppingUnitId: null,
     aliases: [],
     substitutions: [],
     householdsWithIngredientFood: [],
