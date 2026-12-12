@@ -227,10 +227,21 @@ Branch `chp/frontend`.
 - Recipe page: show in grams.
 - Text in `en-US.json` only (upstream rule); Danish strings come later.
 
+Status: built and reviewed. Checked with eslint, vitest (924 tests), a
+production build and screenshots of every screen on desktop and phone width.
+Not checked: Vue templates are not type-checked in the build workspace (no
+vue-tsc there; run `mise run ui:check` and `nuxi typecheck` locally), the
+seed button was not clicked against seeded data, drag and drop in the meal
+editor was not exercised (the up and down buttons were). The planner's
+"random" action and the home page do not know meals. Danish strings are not
+written.
+
 ## Phase 6 - deploy
 
-Branch `chp/deploy`. Docker image built from `chp/main`, upgrade steps for
-the running instance (backup first), how to rebase on a new upstream release.
+Branch `chp/deploy`. `chp/DEPLOY.md` describes how to build the Docker image
+from `chp/main`, switch the running instance (backup first) and take a new
+upstream release. The image was not built in the build workspace (no Docker
+there), and nothing was run on PostgreSQL.
 
 ## How the work is split
 
