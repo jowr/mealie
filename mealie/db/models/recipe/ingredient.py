@@ -115,6 +115,8 @@ class IngredientUnitModel(SqlAlchemyBase, BaseMixins):
     )
     # no delete cascade: deleting the unit sets unit_id to NULL on the meal items that use it
     meal_items: Mapped[list[MealItem]] = orm.relationship("MealItem", back_populates="unit")
+    # not a foreign key cascade, since SQLite does not enforce those: deleting the unit clears the foods' shopping unit
+    shopping_unit_foods: Mapped[list[IngredientFoodModel]] = orm.relationship("IngredientFoodModel")
 
     # Standardization
     standard_quantity: FilterableColumn[float | None] = mapped_column(Float)
@@ -401,6 +403,14 @@ class IngredientFoodUnitConversionModel(SqlAlchemyBase, BaseMixins):
     __tablename__ = "ingredient_food_unit_conversions"
     __table_args__ = (
         sa.UniqueConstraint("food_id", "unit_id", name="ingredient_food_unit_conversions_food_id_unit_id_key"),
+        # the unique constraint above ignores a NULL unit_id, so one piece conversion per food needs its own index
+        sa.Index(
+            "ix_ingredient_food_unit_conversions_piece",
+            "food_id",
+            unique=True,
+            sqlite_where=sa.text("unit_id IS NULL"),
+            postgresql_where=sa.text("unit_id IS NULL"),
+        ),
     )
 
     id: FilterableColumn[GUID] = mapped_column(GUID, primary_key=True, default=GUID.generate)

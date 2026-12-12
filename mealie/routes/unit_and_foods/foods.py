@@ -78,6 +78,9 @@ class IngredientFoodsController(BaseUserController):
 
     @router.put("/{item_id}", response_model=IngredientFoodOut, dependencies=[require(Perm.GROUP_ORGANIZE)])
     def update_one(self, item_id: UUID4, data: IngredientFoodCreate):
+        if "shopping_unit_id" not in data.model_fields_set:
+            # a client that does not know the field keeps the stored shopping unit
+            data.shopping_unit_id = self.mixins.get_one(item_id).shopping_unit_id
         self._require_shopping_unit(data)
         data = mapper.cast(data, IngredientFoodSave, group_id=self.group_id)
         return self.mixins.update_one(data, item_id)
