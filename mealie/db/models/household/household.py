@@ -22,6 +22,7 @@ if TYPE_CHECKING:
         GroupRecipeAction,
         GroupWebhooksModel,
         HouseholdPreferencesModel,
+        Meal,
     )
 
 
@@ -59,6 +60,7 @@ class Household(SqlAlchemyBase, BaseMixins):
 
     recipe_actions: Mapped[list[GroupRecipeAction]] = orm.relationship("GroupRecipeAction", **COMMON_ARGS)
     cookbooks: Mapped[list[CookBook]] = orm.relationship("CookBook", **COMMON_ARGS)
+    meals: Mapped[list[Meal]] = orm.relationship("Meal", **COMMON_ARGS)
 
     webhooks: Mapped[list[GroupWebhooksModel]] = orm.relationship("GroupWebhooksModel", **COMMON_ARGS)
     group_event_notifiers: Mapped[list[GroupEventNotifierModel]] = orm.relationship(
@@ -83,6 +85,7 @@ class Household(SqlAlchemyBase, BaseMixins):
             "webhooks",
             "recipe_actions",
             "cookbooks",
+            "meals",
             "preferences",
             "invite_tokens",
             "group_event_notifiers",

@@ -33,7 +33,7 @@ from .tool import recipes_to_tools
 
 if TYPE_CHECKING:
     from ..group import Group, GroupMealPlan
-    from ..household import Household, ShoppingListItemRecipeReference, ShoppingListRecipeReference
+    from ..household import Household, MealItem, ShoppingListItemRecipeReference, ShoppingListRecipeReference
     from ..users import User
     from . import Category, Tag, Tool
 
@@ -78,6 +78,9 @@ class RecipeModel(SqlAlchemyBase, BaseMixins):
     meal_entries: Mapped[list[GroupMealPlan]] = orm.relationship(
         "GroupMealPlan", back_populates="recipe", cascade="all, delete-orphan"
     )
+
+    # Meal items that use this recipe go with it. No delete-orphan: a meal item is owned by its meal.
+    meal_items: Mapped[list[MealItem]] = orm.relationship("MealItem", back_populates="recipe", cascade="all, delete")
 
     # General Recipe Properties
     name: FilterableColumn[str] = mapped_column(sa.String, nullable=False)
