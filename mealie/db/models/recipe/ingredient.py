@@ -15,7 +15,7 @@ from .._model_utils.guid import GUID
 
 if TYPE_CHECKING:
     from ..group import Group
-    from ..household import Household
+    from ..household import Household, MealItem
     from .recipe import RecipeModel
 
 households_to_ingredient_foods = sa.Table(
@@ -113,6 +113,8 @@ class IngredientUnitModel(SqlAlchemyBase, BaseMixins):
     unit_conversions: Mapped[list[IngredientFoodUnitConversionModel]] = orm.relationship(
         "IngredientFoodUnitConversionModel", back_populates="unit", cascade="all, delete, delete-orphan"
     )
+    # no delete cascade: deleting the unit sets unit_id to NULL on the meal items that use it
+    meal_items: Mapped[list[MealItem]] = orm.relationship("MealItem", back_populates="unit")
     # not a foreign key cascade, since SQLite does not enforce those: deleting the unit clears the foods' shopping unit
     shopping_unit_foods: Mapped[list[IngredientFoodModel]] = orm.relationship("IngredientFoodModel")
 
@@ -264,6 +266,9 @@ class IngredientFoodModel(SqlAlchemyBase, BaseMixins):
     unit_conversions: Mapped[list[IngredientFoodUnitConversionModel]] = orm.relationship(
         "IngredientFoodUnitConversionModel", back_populates="food", cascade="all, delete, delete-orphan"
     )
+
+    # meal items that use this food go with it; no delete-orphan, a meal item is owned by its meal
+    meal_items: Mapped[list[MealItem]] = orm.relationship("MealItem", back_populates="food", cascade="all, delete")
 
     label_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("multi_purpose_labels.id"), index=True)
     shopping_unit_id: FilterableColumn[GUID | None] = mapped_column(

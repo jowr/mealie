@@ -67,6 +67,20 @@ from .household_preferences import (
 )
 from .household_statistics import HouseholdStatistics
 from .invite_token import EmailInvitation, EmailInvitationResponse, InviteTokenCreate, InviteTokenOut, InviteTokenSave
+from .meal import (
+    MealCreate,
+    MealExpanded,
+    MealExpandedFood,
+    MealExpandedRecipe,
+    MealItemCreate,
+    MealItemOut,
+    MealItemType,
+    MealOut,
+    MealPagination,
+    MealSave,
+    MealSummary,
+    MealUpdate,
+)
 from .webhook import WebhookCreate, WebhookOut, WebhookPagination, WebhookSave, WebhookType
 
 __all__ = [
@@ -137,4 +151,16 @@ __all__ = [
     "InviteTokenOut",
     "InviteTokenSave",
     "SetPermissions",
+    "MealCreate",
+    "MealExpanded",
+    "MealExpandedFood",
+    "MealExpandedRecipe",
+    "MealItemCreate",
+    "MealItemOut",
+    "MealItemType",
+    "MealOut",
+    "MealPagination",
+    "MealSave",
+    "MealSummary",
+    "MealUpdate",
 ]
