@@ -6,6 +6,7 @@ from pydantic import UUID4
 from mealie.routes._base.base_controllers import BaseUserController
 from mealie.routes._base.controller import controller
 from mealie.routes._base.mixins import HttpRepo
+from mealie.routes._base.permissions import bad_request
 from mealie.schema.household.meal import (
     MealCreate,
     MealExpanded,
@@ -15,7 +16,7 @@ from mealie.schema.household.meal import (
     MealUpdate,
 )
 from mealie.schema.response.pagination import PaginationQuery
-from mealie.services.household_services.meal_service import MealService
+from mealie.services.household_services.meal_service import MealExpansionError, MealService
 
 router = APIRouter(prefix="/households/meals", tags=["Households: Meals"])
 
@@ -42,7 +43,10 @@ class MealController(BaseUserController):
 
     @router.post("", response_model=MealOut, status_code=201)
     def create_one(self, data: MealCreate):
-        self.service.validate(data, None)
+        try:
+            self.service.validate(data, None)
+        except MealExpansionError as e:
+            raise bad_request(str(e)) from e
         save = data.cast(MealSave, group_id=self.group_id, household_id=self.household_id)
         return self.mixins.create_one(save)
 
@@ -53,7 +57,10 @@ class MealController(BaseUserController):
     @router.put("/{item_id}", response_model=MealOut)
     def update_one(self, item_id: UUID4, data: MealUpdate):
         self.mixins.get_one(item_id)  # 404 before anything is looked up in the body
-        self.service.validate(data, item_id)
+        try:
+            self.service.validate(data, item_id)
+        except MealExpansionError as e:
+            raise bad_request(str(e)) from e
         return self.mixins.update_one(data, item_id)
 
     @router.delete("/{item_id}", response_model=MealOut)
@@ -62,4 +69,7 @@ class MealController(BaseUserController):
 
     @router.get("/{item_id}/expanded", response_model=MealExpanded)
     def get_expanded(self, item_id: UUID4, servings: float | None = Query(None, gt=0)):
-        return self.service.expand(item_id, servings)
+        try:
+            return self.service.expand(item_id, servings)
+        except MealExpansionError as e:
+            raise bad_request(str(e)) from e

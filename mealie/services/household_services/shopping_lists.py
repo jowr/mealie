@@ -43,7 +43,10 @@ from mealie.services.parser_services.parser_utils import UnitConverter, merge_qu
 PIECE_UNIT_NAME = ""
 
 SCALE_TOLERANCE = 1e-9
+"""Remainder of a recipe scale that counts as zero"""
+
 QUANTITY_TOLERANCE = 1e-6
+"""Remainder of an item quantity that counts as zero"""
 
 
 class RecipeContribution(BaseModel):
@@ -762,7 +765,6 @@ class ShoppingListService:
     def _raise_list_recipe_references(
         self, list_id: UUID4, increments: Iterable[tuple[UUID4, float]]
     ) -> ShoppingListOut:
-        """Raise the list-level recipe references by (recipe id, quantity) and return the updated list."""
         updated_list = cast(ShoppingListOut, self.shopping_lists.get_one(list_id))
 
         list_data = updated_list.model_dump()
@@ -842,7 +844,7 @@ class ShoppingListService:
 
                 # Set Reference Scale
                 ref.recipe_scale -= recipe_decrement
-                if ref.recipe_scale <= 0:
+                if ref.recipe_scale <= SCALE_TOLERANCE:
                     item.recipe_references.remove(ref)
 
                 found = True
@@ -850,7 +852,7 @@ class ShoppingListService:
 
             if found:
                 # unit conversion can leave a tiny float remainder
-                if abs(item.quantity) < 1e-9:
+                if abs(item.quantity) < QUANTITY_TOLERANCE:
                     item.quantity = 0
 
                 # only remove a 0 quantity item if we removed its last recipe reference
@@ -1006,8 +1008,8 @@ class ShoppingListService:
             raise not_found()
 
         # the contributions are not part of the API schema, so read them from the row itself
-        row = self.repos.session.get(ShoppingListMealReference, reference_id)
-        contributions = MealContributions.model_validate(row.contributions if row else None)
+        row = self.repos.session.get_one(ShoppingListMealReference, reference_id)
+        contributions = MealContributions.model_validate(row.contributions)
 
         items = self._unchecked_items(list_id)
         touched: dict[UUID4, ShoppingListItemOut] = {}
@@ -1047,6 +1049,8 @@ class ShoppingListService:
         deleted_items = self.list_items.delete_many(delete_ids) if delete_ids else []
 
         self._lower_list_recipe_references(list_id, [(r.recipe_id, r.scale) for r in contributions.recipes])
+        # a recipe added on its own keeps a list-level reference that no item may refer to any more
+        self.remove_unused_recipe_references(list_id)
         self.list_meal_refs.delete(reference_id)
 
         return (

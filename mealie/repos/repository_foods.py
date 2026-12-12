@@ -13,6 +13,7 @@ from mealie.db.models.recipe.ingredient import (
 )
 from mealie.schema.recipe.recipe_ingredient import IngredientFoodOut
 
+from ._utils import repoint_meal_contributions
 from .repository_generic import GroupRepositoryGeneric
 
 
@@ -146,6 +147,7 @@ class RepositoryFood(GroupRepositoryGeneric[IngredientFoodOut, IngredientFoodMod
         )
 
         self.session.execute(update(MealItem).where(MealItem.food_id == from_food).values(food_id=to_food))
+        repoint_meal_contributions(self.session, self.group_id, "food_id", from_food, to_food)
 
         # a unit conversion moves to the kept food, unless that food already has one for the unit
         kept_unit_ids = {conversion.unit_id for conversion in to_model.unit_conversions}

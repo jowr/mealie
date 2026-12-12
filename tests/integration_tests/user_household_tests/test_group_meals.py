@@ -1,13 +1,13 @@
 from uuid import UUID
 
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from mealie.db.models.household.meal import MealItem
 from mealie.schema.recipe.recipe import RecipeDraft, RecipeOut
 from mealie.schema.recipe.recipe_ingredient import IngredientFoodSave, IngredientUnitSave, RecipeIngredient
-from mealie.services.household_services.meal_service import MealService
+from mealie.services.household_services import meal_service
+from mealie.services.household_services.meal_service import MAX_DEPTH, MealExpansionError, MealService
 from tests.utils import api_routes, assert_deserialize
 from tests.utils.factories import random_string
 from tests.utils.fixture_schemas import TestUser
@@ -209,6 +209,36 @@ def test_meal_cycle_is_rejected(api_client: TestClient, unique_user: TestUser):
     assert get_meal(api_client, unique_user, a["id"])["items"] == []
 
 
+def test_meal_nested_deeper_than_the_limit_is_rejected(api_client: TestClient, unique_user: TestUser):
+    meal = post_meal(api_client, unique_user, [{"itemType": "note", "note": "x"}])
+    for _ in range(MAX_DEPTH - 1):
+        meal = post_meal(api_client, unique_user, [{"itemType": "meal", "childMealId": meal["id"]}])
+
+    # the chain is MAX_DEPTH meals deep, one more level is too much
+    post_meal(api_client, unique_user, [{"itemType": "meal", "childMealId": meal["id"]}], expected=400)
+    expand(api_client, unique_user, meal["id"])
+
+
+def test_meal_with_too_many_entries_is_rejected(
+    api_client: TestClient, unique_user: TestUser, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(meal_service, "MAX_ENTRIES", 3)
+    notes = [{"itemType": "note", "note": "x"}] * 4
+
+    post_meal(api_client, unique_user, notes[:3])
+    detail = post_meal(api_client, unique_user, notes, expected=400)["detail"]
+    assert "more than 3 entries" in detail["message"]
+
+
+def test_meal_with_duplicate_item_ids_is_rejected(api_client: TestClient, unique_user: TestUser):
+    meal = post_meal(api_client, unique_user, [{"itemType": "note", "note": "x"}])
+    item_id = meal["items"][0]["id"]
+
+    items = [{"id": item_id, "itemType": "note", "note": "a"}, {"id": item_id, "itemType": "note", "note": "b"}]
+    put_meal(api_client, unique_user, meal, items, expected=422)
+    assert len(get_meal(api_client, unique_user, meal["id"])["items"]) == 1
+
+
 # ==================================================================================================================
 # Scaling
 
@@ -290,9 +320,8 @@ def test_meal_expand_stops_at_cycle_in_data(unique_user: TestUser):
     session.add(MealItem(session=session, meal_id=meal.id, item_type="meal", child_meal_id=meal.id, position=0))
     session.commit()
 
-    with pytest.raises(HTTPException) as e:
+    with pytest.raises(MealExpansionError):
         MealService(unique_user.repos).expand(meal.id)
-    assert e.value.status_code == 400
 
 
 # ==================================================================================================================
