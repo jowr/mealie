@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from mealie.db.models.recipe.tag import Tag, plan_rules_to_tags
 
 from .._model_base import BaseMixins, FilterableColumn, SqlAlchemyBase
-from .._model_utils.auto_init import auto_init
+from .._model_utils.auto_init import AutoInitOptions, auto_init
 from .._model_utils.guid import GUID
 from ..recipe.category import Category, plan_rules_to_categories
 
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from ..recipe import RecipeModel
     from ..users import User
     from .household import Household
+    from .meal import Meal
 
 plan_rules_to_households = Table(
     "plan_rules_to_households",
@@ -72,6 +73,13 @@ class GroupMealPlan(SqlAlchemyBase, BaseMixins):
     recipe_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("recipes.id"), index=True)
     recipe_scale: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     recipe: Mapped[RecipeModel | None] = orm.relationship("RecipeModel", back_populates="meal_entries", uselist=False)
+
+    meal_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("meals.id"), index=True)
+    meal_servings: Mapped[float | None] = mapped_column(Float)
+    meal: Mapped[Meal | None] = orm.relationship("Meal", back_populates="meal_entries", uselist=False)
+
+    # the meal is set through meal_id, never through a payload
+    model_config = AutoInitOptions(exclude={"meal"})
 
     @auto_init()
     def __init__(self, **_) -> None:

@@ -12,6 +12,7 @@ from .shopping_list import (
     ShoppingListExtras,
     ShoppingListItem,
     ShoppingListItemRecipeReference,
+    ShoppingListMealReference,
     ShoppingListMultiPurposeLabel,
     ShoppingListRecipeReference,
 )
@@ -34,6 +35,7 @@ __all__ = [
     "ShoppingListExtras",
     "ShoppingListItem",
     "ShoppingListItemRecipeReference",
+    "ShoppingListMealReference",
     "ShoppingListMultiPurposeLabel",
     "ShoppingListRecipeReference",
     "GroupWebhooksModel",

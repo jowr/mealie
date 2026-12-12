@@ -55,6 +55,10 @@ class GroupMealplanController(BaseCrudController):
         if recipe_id is not None and self.group_recipes.get_one(recipe_id, "id") is None:
             raise not_found()
 
+    def _require_household_meal(self, meal_id: UUID | None) -> None:
+        if meal_id is not None and self.repos.household_meals.get_one(meal_id) is None:
+            raise not_found()
+
     def _translated_entry_type(self, entry_type) -> str:
         value = getattr(entry_type, "value", entry_type)
         return self.t(f"mealplan.entry-type.{value}", default=str(value))
@@ -144,6 +148,7 @@ class GroupMealplanController(BaseCrudController):
     @router.post("", response_model=PlanEntryOut, status_code=201)
     def create_one(self, data: PlanEntryCreate):
         self._require_group_recipe(data.recipe_id)
+        self._require_household_meal(data.meal_id)
         data = mapper.cast(data, PlanEntrySave, group_id=self.group_id, user_id=self.user.id)
         result = self.mixins.create_one(data)
 
@@ -242,6 +247,7 @@ class GroupMealplanController(BaseCrudController):
     @router.put("/{item_id}", response_model=PlanEntryOut)
     def update_one(self, item_id: int, data: PlanEntryUpdate):
         self._require_group_recipe(data.recipe_id)
+        self._require_household_meal(data.meal_id)
         result = self.mixins.update_one(data, item_id)
 
         self.publish_event(

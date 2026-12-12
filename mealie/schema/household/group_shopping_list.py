@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import UUID4, ConfigDict, field_validator, model_validator
+from pydantic import UUID4, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.orm.interfaces import LoaderOption
 
@@ -212,6 +212,15 @@ class ShoppingListRecipeRefOut(MealieOutModel):
         ]
 
 
+class ShoppingListMealRefOut(MealieOutModel):
+    id: UUID4
+    meal_id: UUID4 | None
+    """Empty when the meal was deleted after it was added"""
+    meal_name: str
+    servings: float
+    model_config = ConfigDict(from_attributes=True)
+
+
 class ShoppingListSave(ShoppingListCreate):
     group_id: UUID4
     user_id: UUID4
@@ -246,10 +255,11 @@ class ShoppingListUpdate(ShoppingListSave):
 class ShoppingListOut(ShoppingListUpdate, MealieOutModel):
     household_id: UUID4
     recipe_references: list[ShoppingListRecipeRefOut] = []
+    meal_references: list[ShoppingListMealRefOut] = []
     label_settings: list[ShoppingListMultiPurposeLabelOut] = []
     model_config = ConfigDict(from_attributes=True)
 
-    @field_validator("recipe_references", "label_settings", mode="before")
+    @field_validator("recipe_references", "label_settings", "meal_references", mode="before")
     def default_none_to_empty_list(cls, v):
         return v or []
 
@@ -259,6 +269,7 @@ class ShoppingListOut(ShoppingListUpdate, MealieOutModel):
             selectinload(ShoppingList.extras),
             selectinload(ShoppingList.list_items).options(*ShoppingListItemOut.loader_options()),
             selectinload(ShoppingList.recipe_references).options(*ShoppingListRecipeRefOut.loader_options()),
+            selectinload(ShoppingList.meal_references),
             selectinload(ShoppingList.label_settings).joinedload(ShoppingListMultiPurposeLabel.label),
             joinedload(ShoppingList.user).load_only(User.household_id, User.group_id),
         ]
@@ -276,3 +287,11 @@ class ShoppingListAddRecipeParamsBulk(ShoppingListAddRecipeParams):
 
 class ShoppingListRemoveRecipeParams(MealieModel):
     recipe_decrement_quantity: float = 1
+
+
+class ShoppingListAddMealParams(MealieModel):
+    meal_id: UUID4
+    servings: float | None = Field(None, gt=0)
+    """Servings to shop for; the plan entry's servings, then the meal's own, when empty"""
+    plan_entry_id: int | None = None
+    """Id of a meal plan entry that uses this meal"""

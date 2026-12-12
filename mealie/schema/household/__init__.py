@@ -18,6 +18,7 @@ from .group_recipe_action import (
     GroupRecipeActionType,
 )
 from .group_shopping_list import (
+    ShoppingListAddMealParams,
     ShoppingListAddRecipeParams,
     ShoppingListAddRecipeParamsBulk,
     ShoppingListCreate,
@@ -31,6 +32,7 @@ from .group_shopping_list import (
     ShoppingListItemsCollectionOut,
     ShoppingListItemUpdate,
     ShoppingListItemUpdateBulk,
+    ShoppingListMealRefOut,
     ShoppingListMissingConversionOut,
     ShoppingListMultiPurposeLabelCreate,
     ShoppingListMultiPurposeLabelOut,
@@ -102,6 +104,7 @@ __all__ = [
     "GroupEventNotifierUpdate",
     "GroupEventPagination",
     "HouseholdStatistics",
+    "ShoppingListAddMealParams",
     "ShoppingListAddRecipeParams",
     "ShoppingListAddRecipeParamsBulk",
     "ShoppingListCreate",
@@ -115,6 +118,7 @@ __all__ = [
     "ShoppingListItemUpdate",
     "ShoppingListItemUpdateBulk",
     "ShoppingListItemsCollectionOut",
+    "ShoppingListMealRefOut",
     "ShoppingListMissingConversionOut",
     "ShoppingListMultiPurposeLabelCreate",
     "ShoppingListMultiPurposeLabelOut",
