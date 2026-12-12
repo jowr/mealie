@@ -57,6 +57,9 @@ def downgrade():
 
     op.drop_table("shopping_list_meal_references")
 
+    # an entry that only holds a meal would be left with no recipe, no meal and no title, which is not a valid entry
+    op.execute(sa.text("DELETE FROM group_meal_plans WHERE meal_id IS NOT NULL"))
+
     with op.batch_alter_table("group_meal_plans", schema=None) as batch_op:
         batch_op.drop_constraint("fk_group_meal_plans_meal_id_meals", type_="foreignkey")
         batch_op.drop_index(batch_op.f("ix_group_meal_plans_meal_id"))
