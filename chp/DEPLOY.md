@@ -282,6 +282,89 @@ Mealie limits failed logins per account (five, then 24 hours). Rate limits
 per address are Cloudflare's rules here, not the Caddy plugin; the free plan
 has few of them.
 
+## Backups on Hetzner
+
+Mealie makes a backup only when someone clicks the button, so a cron job
+makes one every night and copies it off the server. Three layers:
+
+1. A Mealie backup zip every night, kept 14 days in the data volume. It
+   holds the database as JSON, the recipe images, avatars and `.secret`,
+   and restores under Settings, Admin Settings, Backups, migrations
+   included.
+2. An encrypted copy of the zips and of the compose folder on a Hetzner
+   Storage Box, with `restic`. Encrypted because the zip holds the password
+   hashes and the session secret.
+3. Hetzner's server backups (daily snapshots of the whole server, last seven
+   kept, for a surcharge), plus a manual snapshot before each upgrade. That
+   is the quick way back after a bad upgrade, not the backup itself: it
+   lives in the same account, and a snapshot taken while SQLite writes may
+   not be consistent.
+
+The script assumes the compose files are in `/opt/mealie`. Save it as
+`/usr/local/bin/mealie-backup.sh` and make it executable:
+
+```bash
+#!/bin/bash
+# daily Mealie backup: zip in the volume, encrypted copy on the Storage Box
+set -euo pipefail
+cd /opt/mealie
+docker compose exec -T -u 911 mealie python -c \
+  "from mealie.services.backups_v2.backup_v2 import BackupV2; BackupV2().backup()"
+
+ZIPS=/var/lib/docker/volumes/mealie-data/_data/backups
+find "$ZIPS" -name 'mealie_*.zip' -mtime +14 -delete  # 14 days on the server
+
+export RESTIC_REPOSITORY=sftp:storagebox:mealie RESTIC_PASSWORD_FILE=/root/.restic-password
+restic backup "$ZIPS" /opt/mealie  # the zips and the compose files, .env included
+restic forget --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune
+
+# optional: tell a monitor that the backup ran, so a silent failure is noticed
+# curl -fsS -m 10 --retry 3 https://hc-ping.com/<uuid> > /dev/null
+```
+
+`-u 911` makes the zip belong to Mealie's own user, so it can be listed and
+deleted on the backup page.
+
+Once:
+
+1. Order a Storage Box, enable SSH there and add the server's public key.
+2. In `/root/.ssh/config`:
+
+   ```
+   Host storagebox
+       HostName uXXXXXX.your-storagebox.de
+       User uXXXXXX
+       Port 23
+   ```
+
+3. `apt install restic`, put a long random password in
+   `/root/.restic-password` (`chmod 600`), and keep it in your password
+   manager too: without it the copy cannot be read.
+4. `RESTIC_REPOSITORY=sftp:storagebox:mealie RESTIC_PASSWORD_FILE=/root/.restic-password restic init`
+5. Run the script once by hand, then add `/etc/cron.d/mealie-backup`:
+
+   ```
+   15 3 * * * root /usr/local/bin/mealie-backup.sh
+   ```
+
+A cron job that fails says nothing, so use the monitor line at the end of
+the script (healthchecks.io has a free plan) or check `restic snapshots` now
+and then.
+
+Restore:
+
+- Lost or wrong data: restore a zip on the backup page. It replaces
+  everything, users and passwords included.
+- A lost server: on a new server, `restic restore latest --target
+  /root/restore`, copy `/root/restore/opt/mealie` to `/opt/mealie`, build
+  the image, do the first start, and restore the newest zip from
+  `/root/restore` on the backup page.
+- A bad upgrade: restore the Hetzner snapshot from before it.
+
+Once a month, restore the newest zip in a local test container (see "Build
+the image" and the first start under "Public deployment with Caddy"). That
+is the only proof that the backups work.
+
 ## Switch the instance
 
 In the compose file of the instance, replace the image
@@ -338,6 +421,8 @@ image and upgrade a copy of the data before the real instance.
 
 - The Docker image was not built in the workspace the code was written in
   (no Docker daemon there).
+- The backup command in the script was run against a fresh database and
+  wrote the zip; the script itself, restic and the Storage Box were not run.
 - Neither public deployment was run end to end. The Caddyfile was validated
   with Caddy 2.11.9 and the rate-limit plugin; the Cloudflare steps were not
   tried.
