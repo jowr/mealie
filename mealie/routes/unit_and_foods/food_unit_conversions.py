@@ -1,6 +1,6 @@
 from functools import cached_property
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import UUID4
 
 from mealie.routes._base.base_controllers import BaseUserController
@@ -36,21 +36,12 @@ class FoodUnitConversionsController(BaseUserController):
             self.registered_exceptions,
         )
 
-    def _validate_conversion(self, data: FoodUnitConversionCreate, item_id: UUID4 | None = None) -> None:
-        """Answer 404 unless the food and unit belong to the group, and 409 on a second piece conversion."""
+    def _validate_conversion(self, data: FoodUnitConversionCreate) -> None:
+        """Answer 404 unless the food and the unit both belong to the caller's group."""
         if not self.repos.ingredient_foods.get_one(data.food_id):
             raise not_found("Food not found.")
         if data.unit_id is not None and not self.repos.ingredient_units.get_one(data.unit_id):
             raise not_found("Unit not found.")
-
-        if data.unit_id is not None:
-            return
-
-        # the unique constraint ignores NULL unit_id, so a second piece conversion is checked here
-        query = PaginationQuery(page=1, per_page=-1, query_filter=f"food_id={data.food_id}")
-        for conversion in self.repo.page_all(query).items:
-            if conversion.unit_id is None and conversion.id != item_id:
-                raise HTTPException(status_code=409, detail="This food already has a conversion without a unit.")
 
     @router.get("", response_model=FoodUnitConversionPagination)
     def get_all(self, q: PaginationQuery = Depends(PaginationQuery)):
@@ -70,9 +61,9 @@ class FoodUnitConversionsController(BaseUserController):
 
     @router.put("/{item_id}", response_model=FoodUnitConversionOut, dependencies=[require(Perm.GROUP_ORGANIZE)])
     def update_one(self, item_id: UUID4, data: FoodUnitConversionCreate):
-        self._validate_conversion(data, item_id)
+        self._validate_conversion(data)
         return self.mixins.update_one(data, item_id)
 
     @router.delete("/{item_id}", response_model=FoodUnitConversionOut, dependencies=[require(Perm.GROUP_ORGANIZE)])
     def delete_one(self, item_id: UUID4):
-        return self.mixins.delete_one(item_id)  # type: ignore
+        return self.mixins.delete_one(item_id)
