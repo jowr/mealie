@@ -51,6 +51,146 @@ The build compiles the frontend and the Python package and takes several
 minutes. To move the image to another machine without a registry:
 `docker save mealie-chp:latest | ssh <host> docker load`.
 
+## Public deployment with Caddy
+
+Caddy sits in front of Mealie, gets and renews the HTTPS certificate, and
+limits how many requests one address may send. Mealie itself has no port on
+the host, so only Caddy can reach it. That matters because Mealie trusts the
+client address in `X-Forwarded-For` from any sender.
+
+Needed: a DNS name that points at the machine, ports 80 and 443 open or
+forwarded to it, and the image built as described under "Build the image".
+Port 80 is needed for the certificate and redirects to HTTPS.
+
+In a folder on that machine, create four files.
+
+`.env`, with the public name:
+
+```bash
+MEALIE_DOMAIN=mealie.example.com
+```
+
+`compose.yaml`:
+
+```yaml
+name: mealie
+
+services:
+  mealie:
+    image: mealie-chp:latest
+    restart: unless-stopped
+    # no ports: only Caddy reaches Mealie, over the network of this compose file
+    volumes:
+      - mealie-data:/app/data/
+    environment:
+      BASE_URL: https://${MEALIE_DOMAIN}
+      TZ: Europe/Copenhagen
+      ALLOW_SIGNUP: "false"
+      DB_ENGINE: sqlite
+    env_file:
+      - path: smtp.env
+        required: false
+
+  caddy:
+    build:
+      dockerfile: Dockerfile.caddy
+    image: caddy-ratelimit:2
+    restart: unless-stopped
+    depends_on:
+      - mealie
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      MEALIE_DOMAIN: ${MEALIE_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  mealie-data:
+    name: mealie-data
+  caddy-data:
+  caddy-config:
+```
+
+`Dockerfile.caddy`, because the rate limit is a plugin that the official
+Caddy image does not contain:
+
+```dockerfile
+FROM caddy:2-builder AS builder
+RUN xcaddy build --with github.com/mholt/caddy-ratelimit
+
+FROM caddy:2
+COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+```
+
+`Caddyfile`:
+
+```caddyfile
+{
+	order rate_limit before reverse_proxy
+}
+
+{$MEALIE_DOMAIN} {
+	encode zstd gzip
+
+	rate_limit {
+		# the endpoints that make the server download a URL, see Mealie's security docs
+		zone downloads {
+			match {
+				path /api/recipes/create/url /api/recipes/create/ai /api/recipes/*/image
+			}
+			key {remote_host}
+			events 10
+			window 1m
+		}
+		# everything else; the planner and shopping list make many small requests
+		zone everything {
+			key {remote_host}
+			events 600
+			window 1m
+		}
+	}
+
+	reverse_proxy mealie:9000
+}
+```
+
+For password reset mails, add a `smtp.env` next to them with the `SMTP_*`
+settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, `SMTP_USER`,
+`SMTP_PASSWORD`, `SMTP_AUTH_STRATEGY`). Keep it out of any repository.
+
+Change the default admin before the instance is reachable, since it starts
+with `changeme@example.com` and `MyPassword`:
+
+```bash
+docker compose build caddy
+docker compose run --rm -p 127.0.0.1:9091:9000 mealie
+```
+
+Open http://localhost:9091 (from another machine: `ssh -L 9091:localhost:9091
+<host>` first), log in, change the admin's email and password under the
+user profile, then stop it with Ctrl+C and start the whole stack:
+
+```bash
+docker compose up -d
+docker compose logs -f caddy
+```
+
+Caddy logs "certificate obtained successfully" once HTTPS works. To start
+with the data of an existing instance, restore its backup zip under
+Settings, Admin Settings, Backups; its users and passwords replace the new
+admin. Then invite the testers from the admin settings; sign-up stays closed.
+
+The limits are 10 downloads and 600 requests per minute and address. Five
+failed logins lock an account for 24 hours (Mealie's defaults). The data
+volume is named `mealie-data`, so the backup commands above work unchanged.
+Copy the backups off the machine regularly: Mealie keeps its backup zips in
+the same volume.
+
 ## Switch the instance
 
 In the compose file of the instance, replace the image
