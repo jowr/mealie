@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { useAddMealToShoppingList } from "./use-add-meal-to-shopping-list";
+import { addMealsToList, useAddMealToShoppingList } from "./use-add-meal-to-shopping-list";
 import { makeShoppingList } from "~/tests/factories";
 
 const getAll = vi.fn();
@@ -61,5 +61,33 @@ describe("useAddMealToShoppingList", () => {
     const { addToList } = useAddMealToShoppingList();
     await addToList(list);
     expect(addMeal).not.toHaveBeenCalled();
+  });
+});
+
+describe("addMealsToList", () => {
+  test("sends one request per meal, in order, with its own plan entry", async () => {
+    addMeal.mockResolvedValue({ data: { id: "list-1" } });
+    const api = { shopping: { lists: { addMeal } } } as unknown as Parameters<typeof addMealsToList>[0];
+
+    const count = await addMealsToList(api, "list-1", [
+      { mealId: "meal-1", servings: 4, planEntryId: 1 },
+      { mealId: "meal-1", servings: 6, planEntryId: 2 },
+    ]);
+
+    expect(count).toBe(2);
+    expect(addMeal.mock.calls).toEqual([
+      ["list-1", { mealId: "meal-1", servings: 4, planEntryId: 1 }],
+      ["list-1", { mealId: "meal-1", servings: 6, planEntryId: 2 }],
+    ]);
+  });
+
+  test("counts only the meals that were added", async () => {
+    addMeal.mockResolvedValueOnce({ data: { id: "list-1" } }).mockResolvedValueOnce({ data: null });
+    const api = { shopping: { lists: { addMeal } } } as unknown as Parameters<typeof addMealsToList>[0];
+
+    expect(await addMealsToList(api, "list-1", [
+      { mealId: "a", servings: 1, planEntryId: 1 },
+      { mealId: "b", servings: 1, planEntryId: 2 },
+    ])).toBe(1);
   });
 });

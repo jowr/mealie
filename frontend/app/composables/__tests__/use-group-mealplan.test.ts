@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { getScaledRecipes, getWeekRange } from "../use-group-mealplan";
+import { getPlannedMeals, getScaledRecipes, getWeekRange } from "../use-group-mealplan";
 import type { PlanEntryOut } from "~/lib/api/types/meal-plan";
 import { makePlanEntry, makeRecipeSummary } from "~/tests/factories";
 
@@ -67,5 +67,29 @@ describe("getWeekRange", () => {
     [4, new Date(2026, 7, 13), new Date(2026, 7, 19)],
   ])("starts the week on day %i", (firstDayOfWeek, start, end) => {
     expect(getWeekRange(wednesday, firstDayOfWeek)).toEqual({ start, end });
+  });
+});
+
+describe("getPlannedMeals", () => {
+  const dinner = { id: "meal-1", name: "Sunday dinner", description: "", servings: 4 };
+
+  test("gives each meal the servings of its entry and the entry id", () => {
+    expect(getPlannedMeals([createMeal(7, { meal: dinner, mealId: dinner.id, mealServings: 6 })])).toEqual([
+      { mealId: "meal-1", servings: 6, planEntryId: 7 },
+    ]);
+  });
+
+  test("falls back to the servings of the meal", () => {
+    expect(getPlannedMeals([createMeal(7, { meal: dinner, mealId: dinner.id, mealServings: null })])[0]?.servings).toBe(4);
+  });
+
+  test("skips recipes and notes, and keeps a meal planned twice as two entries", () => {
+    const entries = [
+      createMeal(1, { recipe: makeRecipeSummary({ id: "pancakes" }) }),
+      createMeal(2, { title: "Eat out" }),
+      createMeal(3, { meal: dinner, mealId: dinner.id }),
+      createMeal(4, { meal: dinner, mealId: dinner.id }),
+    ];
+    expect(getPlannedMeals(entries).map(({ planEntryId }) => planEntryId)).toEqual([3, 4]);
   });
 });

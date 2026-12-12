@@ -7,7 +7,7 @@
   >
     <v-card-text>
       <p class="mb-3">
-        {{ $t("meal.add-to-list-servings", { name: mealName, count: servings }) }}
+        {{ text ?? $t("meal.add-to-list-servings", { name: mealName, count: servings }) }}
       </p>
       <p
         v-if="!lists.length"
@@ -34,11 +34,15 @@
 <script setup lang="ts">
 import type { ShoppingListSummary } from "~/lib/api/types/household";
 
-/** The list picker of "Add to Shopping List" for a meal; see useAddMealToShoppingList. */
+/**
+ * The list picker of "Add to Shopping List" for a meal; see useAddMealToShoppingList.
+ * `text` replaces the line about the meal, for a pick that covers several meals.
+ */
 defineProps<{
   lists: ShoppingListSummary[];
-  mealName: string;
-  servings: number;
+  mealName?: string;
+  servings?: number;
+  text?: string;
   loading?: boolean;
 }>();
 

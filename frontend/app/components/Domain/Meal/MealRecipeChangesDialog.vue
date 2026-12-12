@@ -11,7 +11,7 @@
   >
     <v-card-text>
       <p class="text-body-2 text-medium-emphasis mb-4">
-        {{ $t("meal.customise-hint") }}
+        {{ hint ?? $t("meal.customise-hint") }}
       </p>
 
       <v-card
@@ -222,6 +222,8 @@ interface Props {
   changes: MealChange[];
   /** Ids of changes the server could not apply */
   staleIds?: string[];
+  /** Replaces the line under the title, for a layer that is not the meal's own */
+  hint?: string;
 }
 const props = withDefaults(defineProps<Props>(), {
   baseChanges: () => [],

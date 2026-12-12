@@ -35,6 +35,15 @@
               {{ $t("general.recipe") }}
             </v-btn>
             <v-btn
+              value="meal"
+              class="flex-grow-1"
+            >
+              <v-icon start>
+                {{ $globals.icons.bowlMixOutline }}
+              </v-icon>
+              {{ $t("meal.meal") }}
+            </v-btn>
+            <v-btn
               value="note"
               class="flex-grow-1"
             >
@@ -81,6 +90,20 @@
             class="mt-4"
             :recipe-servings="recipeServings"
             edit-scale
+          />
+
+          <v-number-input
+            v-if="isMeal && meal"
+            v-model="mealServings"
+            class="mt-4"
+            :label="$t('recipe.servings')"
+            :hint="$t('meal.servings-hint')"
+            persistent-hint
+            control-variant="split"
+            variant="outlined"
+            :precision="null"
+            :min="1"
+            data-testid="meal-servings"
           />
         </v-col>
 
@@ -135,6 +158,46 @@
             </template>
           </RecipeSelector>
 
+          <div v-else-if="isMeal">
+            <v-text-field
+              v-model="mealSearch"
+              :placeholder="$t('meal.search-meals')"
+              :prepend-inner-icon="$globals.icons.search"
+              variant="outlined"
+              density="compact"
+              clearable
+              hide-details
+              class="mb-2"
+            />
+            <p
+              v-if="!loadingMeals && !meals.length"
+              class="text-medium-emphasis"
+            >
+              {{ $t("meal.no-meals") }}
+            </p>
+            <p
+              v-else-if="meals.length && !filteredMeals.length"
+              class="text-medium-emphasis"
+            >
+              {{ $t("search.no-results") }}
+            </p>
+            <v-list
+              v-model:selected="selectedMealIds"
+              select-strategy="single-independent"
+              density="compact"
+              class="py-0"
+            >
+              <v-list-item
+                v-for="candidate in filteredMeals"
+                :key="candidate.id"
+                :value="candidate.id"
+                :title="candidate.name"
+                :subtitle="mealSubtitle(candidate)"
+                :data-testid="`pick-meal-${candidate.name}`"
+              />
+            </v-list>
+          </div>
+
           <div v-else>
             <v-text-field
               v-model="title"
@@ -158,9 +221,11 @@ import RecipeScaleEditButton from "~/components/Domain/Recipe/RecipeScaleEditBut
 import RecipeSelector from "~/components/Domain/Recipe/RecipeSelector.vue";
 import { useMealPlanEntryDates, usePlanTypeOptions } from "~/composables/use-group-mealplan";
 import { buildRuleQueryFilter, useMealplanRules } from "~/composables/use-mealplan-rules";
+import { recipeNames, useMeals } from "~/composables/use-meals";
 import { useUserMealPlanPreferences } from "~/composables/use-users/preferences";
 import { validators } from "~/composables/use-validators";
 import type { PlanEntryCreate, PlanEntryType, PlanEntryOut, PlanEntryUpdate } from "~/lib/api/types/meal-plan";
+import type { MealOut, MealSummary } from "~/lib/api/types/household";
 import type { RecipeSummary } from "~/lib/api/types/recipe";
 
 interface Props {
@@ -182,22 +247,46 @@ const emit = defineEmits<{
 
 const dialog = defineModel<boolean>({ required: true });
 
+const i18n = useI18n();
 const { rules } = useMealplanRules();
 const planTypeOptions = usePlanTypeOptions();
 
 const selector = ref<InstanceType<typeof RecipeSelector> | null>(null);
 
-const entryMode = ref<"recipe" | "note">("recipe");
+const entryMode = ref<"recipe" | "meal" | "note">("recipe");
 const { selectedDate, isWeekEntry, weekRange, entryDates, entryDatesPayload, pickerModel, pickerMultiple }
   = useMealPlanEntryDates();
 const entryType = ref<PlanEntryType>("dinner");
 const recipe = ref<RecipeSummary | null>(null);
 const recipeScale = ref(1);
+const meal = ref<MealSummary | null>(null);
+const mealServings = ref(1);
 const title = ref("");
 const text = ref("");
 const ignoreRules = ref(false);
 
 const isRecipe = computed(() => entryMode.value === "recipe");
+const isMeal = computed(() => entryMode.value === "meal");
+
+const { meals, filtered: filteredMeals, search: mealSearch, loading: loadingMeals, refresh: refreshMeals } = useMeals();
+
+// the list is only needed in meal mode, and is read again each time the dialog opens so new meals show up
+watch(() => dialog.value && isMeal.value, (needed) => {
+  if (needed) {
+    refreshMeals();
+  }
+});
+
+const selectedMealIds = computed<string[]>({
+  get: () => meal.value ? [meal.value.id] : [],
+  set: (ids) => {
+    meal.value = meals.value.find(candidate => candidate.id === ids[0]) ?? null;
+  },
+});
+
+function mealSubtitle(candidate: MealOut) {
+  return [i18n.t("meal.servings-count", { count: candidate.servings }), ...recipeNames(candidate)].join(", ");
+}
 
 const mealPlanPreferences = useUserMealPlanPreferences();
 const showWeekOption = computed(() => mealPlanPreferences.value.mode === "weeks" || isWeekEntry.value);
@@ -217,7 +306,17 @@ watch(() => recipe.value?.id, () => {
   recipeScale.value = 1;
 }, { flush: "sync" });
 
-const submitDisabled = computed(() => isRecipe.value ? !recipe.value : !title.value.trim());
+// the servings of another meal mean nothing for this one
+watch(() => meal.value?.id, () => {
+  mealServings.value = meal.value?.servings ?? 1;
+}, { flush: "sync" });
+
+const submitDisabled = computed(() => {
+  if (isRecipe.value) {
+    return !recipe.value;
+  }
+  return isMeal.value ? !meal.value || !(mealServings.value > 0) : !title.value.trim();
+});
 
 function parseEntryDate(date: string) {
   const [year, month, day] = date.split("-").map(Number);
@@ -225,12 +324,20 @@ function parseEntryDate(date: string) {
 }
 
 function initialize() {
-  entryMode.value = props.entry && !props.entry.recipeId ? "note" : "recipe";
+  if (props.entry?.mealId) {
+    entryMode.value = "meal";
+  }
+  else {
+    entryMode.value = props.entry && !props.entry.recipeId ? "note" : "recipe";
+  }
   selectedDate.value = props.entry ? parseEntryDate(props.entry.date) : props.date ?? new Date();
   isWeekEntry.value = props.entry ? !!props.entry.endDate : !!props.endDate;
   entryType.value = props.entry?.entryType ?? "dinner";
   recipe.value = props.entry?.recipe ?? null;
   recipeScale.value = props.entry?.recipeScale ?? 1;
+  meal.value = props.entry?.meal ?? null;
+  mealServings.value = props.entry?.mealServings ?? props.entry?.meal?.servings ?? 1;
+  mealSearch.value = "";
   title.value = props.entry?.title ?? "";
   text.value = props.entry?.text ?? "";
   ignoreRules.value = false;
@@ -241,10 +348,14 @@ function submit() {
   const payload = {
     ...entryDatesPayload.value,
     entryType: entryType.value,
-    title: isRecipe.value ? "" : title.value,
-    text: isRecipe.value ? "" : text.value,
+    title: isRecipe.value || isMeal.value ? "" : title.value,
+    text: isRecipe.value || isMeal.value ? "" : text.value,
     recipeId: isRecipe.value ? recipe.value?.id : null,
     recipeScale: isRecipe.value ? recipeScale.value : 1,
+    mealId: isMeal.value ? meal.value?.id : null,
+    mealServings: isMeal.value ? mealServings.value : null,
+    // the day's changes belong to the meal they were made for
+    mealChanges: isMeal.value && meal.value?.id === props.entry?.mealId ? props.entry?.mealChanges : null,
   };
 
   if (props.entry) {
