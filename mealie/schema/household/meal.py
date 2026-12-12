@@ -97,6 +97,14 @@ class MealCreate(MealieModel):
     servings: float = Field(4, gt=0)
     items: list[MealItemCreate] = []
 
+    @model_validator(mode="after")
+    def check_item_ids_are_unique(self) -> Self:
+        """Reject the same item id twice, which would silently merge two entries."""
+        ids = [item.id for item in self.items if item.id]
+        if len(ids) != len(set(ids)):
+            raise ValueError("an item id may only be used once")
+        return self
+
 
 class MealUpdate(MealCreate):
     pass

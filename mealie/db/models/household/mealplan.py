@@ -74,7 +74,7 @@ class GroupMealPlan(SqlAlchemyBase, BaseMixins):
     recipe_scale: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     recipe: Mapped[RecipeModel | None] = orm.relationship("RecipeModel", back_populates="meal_entries", uselist=False)
 
-    meal_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("meals.id"), index=True)
+    meal_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("meals.id", ondelete="CASCADE"), index=True)
     meal_servings: Mapped[float | None] = mapped_column(Float)
     meal: Mapped[Meal | None] = orm.relationship("Meal", back_populates="meal_entries", uselist=False)
 

@@ -134,7 +134,9 @@ class ShoppingListMealReference(BaseMixins, SqlAlchemyBase):
     group_id: AssociationProxy[GUID] = association_proxy("shopping_list", "group_id")
     household_id: AssociationProxy[GUID] = association_proxy("shopping_list", "household_id")
 
-    meal_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("meals.id"), index=True)
+    meal_id: FilterableColumn[GUID | None] = mapped_column(
+        GUID, ForeignKey("meals.id", ondelete="SET NULL"), index=True
+    )
     meal: Mapped[Meal | None] = orm.relationship("Meal", back_populates="shopping_list_meal_refs")
     meal_name: Mapped[str] = mapped_column(String, nullable=False)
     """Name of the meal when it was added, so the reference still reads well after the meal is deleted"""

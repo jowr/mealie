@@ -4,6 +4,7 @@ from dateutil.tz import tzlocal
 from pydantic import UUID4
 from sqlalchemy.orm import Session
 
+from mealie.core import root_logger
 from mealie.db.db_setup import session_context
 from mealie.repos.all_repositories import get_repositories
 from mealie.schema.household.household import HouseholdRecipeUpdate
@@ -20,7 +21,9 @@ from mealie.services.event_bus_service.event_types import (
     EventTypes,
 )
 from mealie.services.household_services.household_service import HouseholdService
-from mealie.services.household_services.meal_service import MealService
+from mealie.services.household_services.meal_service import MealExpansionError, MealService
+
+logger = root_logger.get_logger()
 
 
 def _create_mealplan_timeline_events_for_household(
@@ -83,7 +86,13 @@ def _create_mealplan_timeline_events_for_household(
             queue_recipe_made(mealplan.recipe, event_subject, user.id)
         elif mealplan.meal_id:
             # every recipe of a planned meal counts as made
-            for expanded_recipe in meal_service.expand(mealplan.meal_id, mealplan.meal_servings).recipes:
+            try:
+                expanded = meal_service.expand(mealplan.meal_id, mealplan.meal_servings)
+            except MealExpansionError as e:
+                # one broken meal must not stop the task for everyone else
+                logger.error(f"Could not expand meal {mealplan.meal_id} of plan entry {mealplan.id}: {e}")
+                continue
+            for expanded_recipe in expanded.recipes:
                 queue_recipe_made(expanded_recipe.recipe, event_subject, user.id)
 
     if not timeline_events_to_create:

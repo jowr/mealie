@@ -134,3 +134,24 @@ def test_deleting_a_meal_deletes_its_plan_entries(api_client: TestClient, unique
     assert response.status_code == 404
     response = api_client.get(api_routes.households_mealplans_item_id(with_title["id"]), headers=unique_user.token)
     assert response.status_code == 200
+
+
+def test_switching_an_entry_from_a_meal_to_a_recipe_clears_the_servings(api_client: TestClient, unique_user: TestUser):
+    meal = post_meal(api_client, unique_user)
+    recipe = new_recipe(unique_user)
+    entry = assert_deserialize(
+        api_client.post(
+            api_routes.households_mealplans,
+            json=entry_payload(mealId=meal["id"], mealServings=6),
+            headers=unique_user.token,
+        ),
+        201,
+    )
+
+    update = {**entry, "mealId": None, "mealServings": 6, "recipeId": str(recipe.id)}
+    updated = assert_deserialize(
+        api_client.put(api_routes.households_mealplans_item_id(entry["id"]), json=update, headers=unique_user.token),
+        200,
+    )
+    assert updated["mealId"] is None
+    assert updated["mealServings"] is None

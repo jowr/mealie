@@ -23,7 +23,9 @@ def upgrade():
         batch_op.add_column(sa.Column("meal_id", mealie.db.migration_types.GUID(), nullable=True))
         batch_op.add_column(sa.Column("meal_servings", sa.Float(), nullable=True))
         batch_op.create_index(batch_op.f("ix_group_meal_plans_meal_id"), ["meal_id"], unique=False)
-        batch_op.create_foreign_key("fk_group_meal_plans_meal_id_meals", "meals", ["meal_id"], ["id"])
+        batch_op.create_foreign_key(
+            "fk_group_meal_plans_meal_id_meals", "meals", ["meal_id"], ["id"], ondelete="CASCADE"
+        )
 
     op.create_table(
         "shopping_list_meal_references",
@@ -35,7 +37,7 @@ def upgrade():
         sa.Column("contributions", sa.JSON(), nullable=False),
         sa.Column("created_at", mealie.db.migration_types.NaiveDateTime(), nullable=True),
         sa.Column("update_at", mealie.db.migration_types.NaiveDateTime(), nullable=True),
-        sa.ForeignKeyConstraint(["meal_id"], ["meals.id"]),
+        sa.ForeignKeyConstraint(["meal_id"], ["meals.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["shopping_list_id"], ["shopping_lists.id"]),
         sa.PrimaryKeyConstraint("id"),
     )
