@@ -75,4 +75,4 @@ class FoodUnitConversionsController(BaseUserController):
 
     @router.delete("/{item_id}", response_model=FoodUnitConversionOut, dependencies=[require(Perm.GROUP_ORGANIZE)])
     def delete_one(self, item_id: UUID4):
-        return self.mixins.delete_one(item_id)  # type: ignore
+        return self.mixins.delete_one(item_id)
