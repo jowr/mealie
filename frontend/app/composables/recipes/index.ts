@@ -3,7 +3,7 @@ export { useRecipe } from "./use-recipe";
 export { useRecipes, recentRecipes, allRecipes, useLazyRecipes } from "./use-recipes";
 export { useFoodPlurality, useIngredientTextParser } from "./use-recipe-ingredients";
 export { useIngredientSubstitutions, ingredientSubstitutionSummary, substitutionFoodName } from "./use-ingredient-substitutions";
-export { canConvertIngredient, useUnitConversion } from "./use-unit-conversion";
+export { canConvertIngredient, ingredientWeight, useUnitConversion } from "./use-unit-conversion";
 export { useUnitSystem } from "./use-unit-system";
 export { parseNutritionValue, useNutritionLabels } from "./use-recipe-nutrition";
 export { useTools } from "./use-recipe-tools";

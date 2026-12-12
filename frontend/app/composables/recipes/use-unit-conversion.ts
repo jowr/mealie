@@ -1,5 +1,5 @@
 import { CUSTOMARY_SYSTEMS, STANDARDIZED_UNITS, UNIT_SYSTEMS, type StandardizedUnit, type UnitRung, type UnitSystem } from "./unit-systems";
-import type { IngredientUnitCreate, RecipeIngredient } from "~/lib/api/types/recipe";
+import type { FoodUnitConversionOut, IngredientUnitCreate, RecipeIngredient } from "~/lib/api/types/recipe";
 
 interface ConvertibleIngredient {
   quantity: number;
@@ -142,6 +142,52 @@ function roundToRung(rungs: UnitRung[], magnitude: number): { rung: UnitRung; qu
   return { rung, quantity: finestFraction(value) };
 }
 
+/**
+ * The weight of an ingredient's own quantity in grams, or null when nothing says what it weighs.
+ *
+ * A unit with mass data (ounce) gives it directly. Otherwise the food's conversion for that unit
+ * does ("1 clove = 5 g"), and for an ingredient without a unit the food's piece conversion. A
+ * unit's volume data is no help (a cup of flour and a cup of honey weigh differently), so a volume
+ * stays null unless its food has a conversion to a mass.
+ */
+function gramsOf(ingredient: RecipeIngredient, conversions: FoodUnitConversionOut[]): number | null {
+  const { quantity, unit, food } = ingredient;
+  if (!quantity) {
+    return null;
+  }
+
+  const unitStandard = unit?.standardUnit ? STANDARDIZED_UNITS[unit.standardUnit] : undefined;
+  if (unit?.standardQuantity && unitStandard?.dimension === "mass") {
+    return quantity * unit.standardQuantity * unitStandard.base;
+  }
+
+  const unitId = unit ? unit.id : null;
+  if (!food || (unit && !unitId)) {
+    return null;
+  }
+  const conversion = conversions.find(candidate => candidate.foodId === food.id && candidate.unitId === unitId);
+  const conversionStandard = conversion ? STANDARDIZED_UNITS[conversion.standardUnit] : undefined;
+  if (!conversion || conversionStandard?.dimension !== "mass") {
+    return null;
+  }
+  return quantity * conversion.standardQuantity * conversionStandard.base;
+}
+
+/**
+ * The ingredient as a weight: grams, or kilograms from 1000 g, rounded like the metric unit system.
+ *
+ * The scale is applied before the weight is rounded and picks the unit, so the result is the amount
+ * to show for that scale (the caller must not scale it again). Null when the ingredient has no known weight.
+ */
+export function ingredientWeight(
+  ingredient: RecipeIngredient,
+  conversions: FoodUnitConversionOut[],
+  scale = 1,
+): { quantity: number; rung: UnitRung } | null {
+  const grams = gramsOf(ingredient, conversions);
+  return grams === null ? null : roundToRung(UNIT_SYSTEMS.metric.mass, grams * scale);
+}
+
 export function useUnitConversion() {
   const { t, te } = useI18n();
 
@@ -207,5 +253,23 @@ export function useUnitConversion() {
     };
   }
 
-  return { convertIngredient };
+  /**
+   * Restate an ingredient as a weight, see ingredientWeight. Display only.
+   *
+   * Like convertIngredient, the quantity is divided back by the scale because callers apply the
+   * scale themselves. An ingredient with no known weight is returned unchanged, same identity.
+   */
+  function convertIngredientToWeight(
+    ingredient: RecipeIngredient,
+    conversions: FoodUnitConversionOut[],
+    scale = 1,
+  ): RecipeIngredient {
+    const weight = ingredientWeight(ingredient, conversions, scale);
+    if (!weight) {
+      return ingredient;
+    }
+    return { ...ingredient, quantity: weight.quantity / scale, unit: unitFromRung(weight.rung) };
+  }
+
+  return { convertIngredient, convertIngredientToWeight };
 }

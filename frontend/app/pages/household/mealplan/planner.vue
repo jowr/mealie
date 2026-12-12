@@ -1,11 +1,19 @@
 <template>
   <v-container>
     <RecipeDialogAddToShoppingList
-      v-if="shoppingLists"
-      v-model="shoppingListDialog"
+      v-if="addToList.recipeLists"
+      v-model="addToList.recipeDialogOpen"
       :recipes="weekRecipesWithScales"
-      :shopping-lists="shoppingLists"
-      @list-created="addShoppingList"
+      :meals="weekMeals"
+      :shopping-lists="addToList.recipeLists"
+      @list-created="addToList.addRecipeList"
+    />
+    <MealDialogAddToShoppingList
+      v-model="addToList.mealDialogOpen"
+      :lists="addToList.mealLists ?? []"
+      :text="$t('meal-plan.add-meals-to-list', weekMeals.length)"
+      :loading="addToList.adding"
+      @select="addToList.addMealsOnly"
     />
     <GroupMealPlanCalendarDialog v-model="calendarDialog" />
     <!-- range navigation and page actions share one toolbar, kept apart from the plan below -->
@@ -137,7 +145,7 @@
                 icon: $globals.icons.cartCheck,
                 text: $t('meal-plan.add-all-to-list'),
                 event: 'add-to-list',
-                disabled: !hasRecipes,
+                disabled: !addToList.hasEntries,
               },
               {
                 icon: $globals.icons.calendar,
@@ -152,7 +160,7 @@
             ],
           },
         ]"
-        @add-to-list="addAllToList"
+        @add-to-list="addToList.start"
         @edit="router.push({ name: TABS.edit, query: route.query })"
         @view="router.push({ name: TABS.view, query: route.query })"
         @settings="router.push('/household/mealplan/settings')"
@@ -175,9 +183,10 @@
 import { addDays, addWeeks, differenceInCalendarDays, format, isSameDay, isValid, parseISO } from "date-fns";
 import GroupMealPlanCalendarDialog from "~/components/Domain/Household/GroupMealPlanCalendarDialog.vue";
 import RecipeDialogAddToShoppingList from "~/components/Domain/Recipe/RecipeDialogAddToShoppingList.vue";
-import { useAddToShoppingListDialog } from "~/composables/shopping-list-page/use-add-to-shopping-list-dialog";
+import MealDialogAddToShoppingList from "~/components/Domain/Meal/MealDialogAddToShoppingList.vue";
+import { useAddPlanToShoppingList } from "~/composables/meals/use-add-plan-to-shopping-list";
 import type { MealsByDate } from "~/composables/use-group-mealplan";
-import { getScaledRecipes, getWeekRange, useMealplans } from "~/composables/use-group-mealplan";
+import { getPlannedMeals, getScaledRecipes, getWeekRange, useMealplans } from "~/composables/use-group-mealplan";
 import { useHouseholdSelf } from "~/composables/use-households";
 import { useUserMealPlanPreferences } from "~/composables/use-users/preferences";
 
@@ -194,7 +203,6 @@ const route = useRoute();
 const router = useRouter();
 const i18n = useI18n();
 const { household, actions: householdActions } = useHouseholdSelf();
-const { shoppingLists, open: shoppingListDialog, addAllToList, addShoppingList } = useAddToShoppingListDialog();
 const calendarDialog = ref(false);
 
 useSeoMeta({
@@ -408,13 +416,14 @@ const hiddenWeekMealCount = computed(() => isDaysMode.value
 
 const allMeals = computed(() => plans.value.flatMap(({ meals }) => meals));
 
-const hasRecipes = computed(() => {
-  return allMeals.value.some(meal => meal.recipe);
-});
-
 const weekRecipesWithScales = computed(() => {
   return getScaledRecipes(allMeals.value);
 });
+
+const weekMeals = computed(() => getPlannedMeals(allMeals.value));
+
+// reactive() unwraps the refs, so the template reads and sets them without .value
+const addToList = reactive(useAddPlanToShoppingList(() => ({ recipes: weekRecipesWithScales.value, meals: weekMeals.value })));
 </script>
 
 <style scoped>

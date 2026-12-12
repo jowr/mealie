@@ -2,7 +2,8 @@ import { useLocalStorage } from "@vueuse/core";
 import type { UnitSystem } from "./unit-systems";
 
 /**
- * The unit system recipes are displayed in, or null to show them exactly as they were written.
+ * The unit system recipes are displayed in, or null to show them exactly as they were written,
+ * and whether ingredients with a known weight are shown by weight.
  *
  * Null is the default and stays the default: a recipe reads as its author typed it until the
  * reader opts in. Nothing is inferred from their locale, because guessing wrong silently
@@ -12,9 +13,9 @@ import type { UnitSystem } from "./unit-systems";
  * this, so it doesn't sync across devices.
  */
 export function useUnitSystem() {
-  const preference = useLocalStorage<{ unitSystem: UnitSystem | null }>(
+  const preference = useLocalStorage<{ unitSystem: UnitSystem | null; showByWeight: boolean }>(
     "recipe-unit-system-preferences",
-    { unitSystem: null },
+    { unitSystem: null, showByWeight: false },
     { mergeDefaults: true },
   );
 
@@ -32,5 +33,12 @@ export function useUnitSystem() {
     preference.value.unitSystem = null;
   }
 
-  return { unitSystem, isConverting, showAsWritten };
+  const showByWeight = computed<boolean>({
+    get: () => preference.value.showByWeight,
+    set: (value) => {
+      preference.value.showByWeight = value;
+    },
+  });
+
+  return { unitSystem, showByWeight, isConverting, showAsWritten };
 }

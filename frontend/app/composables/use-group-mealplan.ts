@@ -4,6 +4,7 @@ import { useHouseholdSelf } from "./use-households";
 import { useAsyncKey } from "./use-utils";
 import { alert } from "./use-toast";
 import { useGlobalI18n } from "./use-global-i18n";
+import type { MealToAdd } from "./meals/use-add-meal-to-shopping-list";
 import { useUserApi } from "~/composables/api";
 import type {
   PlanEntryCreate,
@@ -103,6 +104,7 @@ export type Days = {
   endDate?: Date | null;
   sections: DaySection[];
   recipes: ScaledRecipe[];
+  meals: MealToAdd[];
 };
 
 /**
@@ -111,6 +113,16 @@ export type Days = {
  */
 export function getScaledRecipes(meals: PlanEntryOut[]): ScaledRecipe[] {
   return meals.flatMap(meal => meal.recipe ? [{ ...meal.recipe, scale: meal.recipeScale ?? 1 }] : []);
+}
+
+/**
+ * The meals of the given meal plan entries as they go onto a shopping list: the planned servings
+ * (the meal's own when the entry sets none) and the entry, so the day's changes are included.
+ */
+export function getPlannedMeals(entries: PlanEntryOut[]): MealToAdd[] {
+  return entries.flatMap(entry => entry.meal
+    ? [{ mealId: entry.meal.id, servings: entry.mealServings ?? entry.meal.servings, planEntryId: entry.id }]
+    : []);
 }
 
 export type MealsByDate = {

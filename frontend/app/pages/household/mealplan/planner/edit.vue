@@ -9,7 +9,14 @@
     />
     <MealPlanLayout :mealplans="mealplans">
       <template #default="{ plan, index, day }">
-        <MealPlanDay :day="day.date" :end-date="day.endDate" :recipes="day.recipes" :actions="actions" inline-actions>
+        <MealPlanDay
+          :day="day.date"
+          :end-date="day.endDate"
+          :recipes="day.recipes"
+          :meals="day.meals"
+          :actions="actions"
+          inline-actions
+        >
           <VueDraggable
             v-model="mealplansByDate[planKey(plan)]!"
             tag="div"
@@ -45,14 +52,17 @@
                   <template #prepend>
                     <v-avatar>
                       <v-icon>
-                        {{ $globals.icons.primary }}
+                        {{ mealplan.meal ? $globals.icons.bowlMixOutline : $globals.icons.primary }}
                       </v-icon>
                     </v-avatar>
                   </template>
                   <v-list-item-title>
-                    {{ mealplan.title }}
+                    {{ mealplan.meal ? mealplan.meal.name : mealplan.title }}
                   </v-list-item-title>
-                  <v-list-item-subtitle v-if="mealplan.text">
+                  <v-list-item-subtitle v-if="mealplan.meal">
+                    {{ $t("meal.servings-count", { count: mealplan.mealServings ?? mealplan.meal.servings }) }}
+                  </v-list-item-subtitle>
+                  <v-list-item-subtitle v-else-if="mealplan.text">
                     {{ mealplan.text }}
                   </v-list-item-subtitle>
                 </v-list-item>

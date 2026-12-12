@@ -34,8 +34,11 @@ vi.mock("~/composables/use-navigation-warning", () => ({
   useNavigationWarning: () => ({ activateNavigationWarning: vi.fn(), deactivateNavigationWarning: vi.fn() }),
 }));
 vi.mock("~/composables/recipes", () => ({
-  useUnitSystem: () => ({ unitSystem: ref(null) }),
-  useUnitConversion: () => ({ convertIngredient: vi.fn() }),
+  useUnitSystem: () => ({ unitSystem: ref(null), showByWeight: ref(false) }),
+  useUnitConversion: () => ({ convertIngredient: vi.fn(), convertIngredientToWeight: vi.fn() }),
+}));
+vi.mock("~/composables/store", () => ({
+  useFoodUnitConversionStore: () => ({ store: ref([]) }),
 }));
 vi.mock("~/composables/use-households", () => ({
   useHouseholdSelf: () => ({ household: ref(null) }),

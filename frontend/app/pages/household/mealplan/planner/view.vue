@@ -9,7 +9,7 @@
     />
     <MealPlanLayout :mealplans="mealplans">
       <template #default="{ day }">
-        <MealPlanDay :day="day.date" :end-date="day.endDate" :actions="actions" :recipes="day.recipes">
+        <MealPlanDay :day="day.date" :end-date="day.endDate" :actions="actions" :recipes="day.recipes" :meals="day.meals">
           <SpinTransition>
             <v-card
               v-if="day.sections.length"
@@ -31,7 +31,15 @@
                         :key="mealplan.id"
                         class="mb-2"
                       >
+                        <MealPlanMealCard
+                          v-if="mealplan.meal"
+                          :entry="mealplan"
+                          :meals="meals"
+                          :actions="actions"
+                          @edit="editMeal(mealplan)"
+                        />
                         <RecipeCardMobile
+                          v-else
                           :recipe-id="mealplan.recipe ? mealplan.recipe.id : ''"
                           :scale="mealplan.recipeScale ?? 1"
                           :rating="mealplan.recipe ? mealplan.recipe.rating! : 0"
@@ -93,16 +101,22 @@
 
 <script setup lang="ts">
 import { format } from "date-fns";
+import MealPlanMealCard from "~/components/Domain/Mealplan/MealPlanMealCard.vue";
 import MealPlanNoteMenu from "~/components/Domain/Mealplan/MealPlanNoteMenu.vue";
 import MealPlanScaleControl from "~/components/Domain/Mealplan/MealPlanScaleControl.vue";
 import RecipeCardMobile from "~/components/Domain/Recipe/RecipeCardMobile.vue";
 import type { MealsByDate } from "~/composables/use-group-mealplan";
+import { useMeals } from "~/composables/use-meals";
 import type { PlanEntryOut } from "~/lib/api/types/meal-plan";
 
 const props = defineProps<{
   mealplans: MealsByDate[];
   actions: ReturnType<typeof useMealplans>["actions"];
 }>();
+
+// the entries carry only a summary of their meal, so the recipes of each come from the meal list
+const { meals, refresh: refreshMeals } = useMeals();
+refreshMeals();
 
 const dialog = reactive({
   open: false,
