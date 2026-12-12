@@ -176,6 +176,12 @@ Check: meal CRUD, cycle rejected, scaling cases above, meal in the plan, add
 to list equals adding its parts one by one, remove restores the list also
 after merging with other items.
 
+Status: built and reviewed. Limits: removal from a list is exact only while
+the items were not edited by hand in between; deleting a meal deletes its
+plan entries (as upstream does for recipes); expansion stops at 10 levels or
+500 entries, checked on save for the meal itself but not for the meals that
+contain it; SQLite only.
+
 ## Phase 4 - per-meal customisation
 
 Branch `chp/meal-customisation`.
@@ -199,6 +205,11 @@ ingredient is marked as original, changed or added.
 
 Check: unit tests per op, stale reference, two layers (meal, then day); one
 integration test from changes to shopping list.
+
+Status: built and reviewed. A PUT of a plan entry replaces its day changes
+like every other field. Day changes whose meal item no longer exists are
+returned as `unmatched_change_item_ids`. The backup restore was fixed so rows
+with JSON columns survive (upstream replaced such a row by its JSON value).
 
 ## Phase 5 - frontend
 
