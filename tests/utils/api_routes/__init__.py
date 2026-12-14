@@ -59,6 +59,8 @@ auth_token = "/api/auth/token"
 """`/api/auth/token`"""
 comments = "/api/comments"
 """`/api/comments`"""
+food_unit_conversions = "/api/food-unit-conversions"
+"""`/api/food-unit-conversions`"""
 foods = "/api/foods"
 """`/api/foods`"""
 foods_empty = "/api/foods/empty"
@@ -365,6 +367,11 @@ def explore_groups_group_slug_recipes_recipe_slug(group_slug, recipe_slug):
 def explore_groups_group_slug_recipes_suggestions(group_slug):
     """`/api/explore/groups/{group_slug}/recipes/suggestions`"""
     return f"{prefix}/explore/groups/{group_slug}/recipes/suggestions"
+
+
+def food_unit_conversions_item_id(item_id):
+    """`/api/food-unit-conversions/{item_id}`"""
+    return f"{prefix}/food-unit-conversions/{item_id}"
 
 
 def foods_item_id(item_id):

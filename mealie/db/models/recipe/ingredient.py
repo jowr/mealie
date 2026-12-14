@@ -110,6 +110,10 @@ class IngredientUnitModel(SqlAlchemyBase, BaseMixins):
         cascade="all, delete, delete-orphan",
     )
 
+    unit_conversions: Mapped[list[IngredientFoodUnitConversionModel]] = orm.relationship(
+        "IngredientFoodUnitConversionModel", back_populates="unit", cascade="all, delete, delete-orphan"
+    )
+
     # Standardization
     standard_quantity: FilterableColumn[float | None] = mapped_column(Float)
     standard_unit: FilterableColumn[str | None] = mapped_column(String)
@@ -255,6 +259,9 @@ class IngredientFoodModel(SqlAlchemyBase, BaseMixins):
         cascade="all, delete, delete-orphan",
     )
     extras: Mapped[list[IngredientFoodExtras]] = orm.relationship("IngredientFoodExtras", cascade="all, delete-orphan")
+    unit_conversions: Mapped[list[IngredientFoodUnitConversionModel]] = orm.relationship(
+        "IngredientFoodUnitConversionModel", back_populates="food", cascade="all, delete, delete-orphan"
+    )
 
     label_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("multi_purpose_labels.id"), index=True)
     label: Mapped[MultiPurposeLabel | None] = orm.relationship(MultiPurposeLabel, uselist=False, back_populates="foods")
@@ -378,6 +385,30 @@ class IngredientFoodModel(SqlAlchemyBase, BaseMixins):
             )
 
         self.__table_args__ = tuple(tableargs)
+
+
+class IngredientFoodUnitConversionModel(SqlAlchemyBase, BaseMixins):
+    """Standard quantity of one unit for one food, e.g. garlic and clove = 5 gram"""
+
+    __tablename__ = "ingredient_food_unit_conversions"
+    __table_args__ = (
+        sa.UniqueConstraint("food_id", "unit_id", name="ingredient_food_unit_conversions_food_id_unit_id_key"),
+    )
+
+    id: FilterableColumn[GUID] = mapped_column(GUID, primary_key=True, default=GUID.generate)
+
+    group_id: FilterableColumn[GUID] = mapped_column(GUID, ForeignKey("groups.id"), nullable=False, index=True)
+    food_id: FilterableColumn[GUID] = mapped_column(GUID, ForeignKey("ingredient_foods.id"), nullable=False, index=True)
+    food: Mapped[IngredientFoodModel] = orm.relationship("IngredientFoodModel", back_populates="unit_conversions")
+    unit_id: FilterableColumn[GUID] = mapped_column(GUID, ForeignKey("ingredient_units.id"), nullable=False, index=True)
+    unit: Mapped[IngredientUnitModel] = orm.relationship("IngredientUnitModel", back_populates="unit_conversions")
+
+    standard_quantity: FilterableColumn[float] = mapped_column(Float, nullable=False)
+    standard_unit: FilterableColumn[str] = mapped_column(String, nullable=False)
+
+    @auto_init()
+    def __init__(self, **_) -> None:
+        pass
 
 
 class IngredientUnitAliasModel(SqlAlchemyBase, BaseMixins):

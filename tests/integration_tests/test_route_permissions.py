@@ -16,6 +16,9 @@ from tests.utils.fixture_schemas import TestUser
 # route, so it should be deliberate and visible in review.
 EXPECTED_ROUTE_PERMISSIONS: dict[Perm, set[str]] = {
     Perm.GROUP_ORGANIZE: {
+        "POST    /api/food-unit-conversions",
+        "PUT     /api/food-unit-conversions/{item_id}",
+        "DELETE  /api/food-unit-conversions/{item_id}",
         "POST    /api/foods",
         "PUT     /api/foods/merge",
         "PUT     /api/foods/{item_id}",
