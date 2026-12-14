@@ -22,6 +22,9 @@ class AppInfo(MealieModel):
     oidc_redirect: bool
     oidc_provider_name: str
     enable_reverse_proxy_auth: bool
+    enable_token_endpoint_auth: bool
+    token_endpoint_provider_name: str
+    token_endpoint_forgot_password_url: str | None = None
     token_time: int
     allowed_iframe_hosts: list[str] = []
     branding_name: str = "Mealie"

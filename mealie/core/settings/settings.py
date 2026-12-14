@@ -531,6 +531,57 @@ class AppSettings(AppLoggingSettings):
         return self.REVERSE_PROXY_AUTH_FEATURE.enabled
 
     # ===============================================
+    # Token Endpoint Auth Configuration
+    #
+    # Log in with the username and password of an outside service that hands out a JWT for them.
+    # Mealie posts {"username", "password"} to TOKEN_ENDPOINT_URL and reads the user from the answer.
+
+    TOKEN_ENDPOINT_AUTH_ENABLED: bool = False
+    TOKEN_ENDPOINT_URL: str | None = None
+    """Address the username and password are posted to. Only https is accepted."""
+
+    TOKEN_ENDPOINT_PROVIDER_NAME: str = "Token Endpoint"
+    """Name of the outside service, shown on the login page"""
+
+    TOKEN_ENDPOINT_SIGNUP_ENABLED: bool = True
+    TOKEN_ENDPOINT_TOKEN_FIELD: str = "token"
+    """Dotted path to the JWT in the response body, e.g. jwt.token"""
+
+    TOKEN_ENDPOINT_ID_CLAIM: str = "sub"
+    """JWT claim with the user's stable id in the outside service"""
+
+    TOKEN_ENDPOINT_EMAIL_FIELDS: str = "claim.email"
+    """Places to read the email from, comma separated and tried in order. Each is claim.<name> for a JWT
+    claim or body.<dotted path> for the response body."""
+
+    TOKEN_ENDPOINT_NAME_FIELDS: str = "claim.name"
+    """Places to read the full name from, in the same form as TOKEN_ENDPOINT_EMAIL_FIELDS"""
+
+    TOKEN_ENDPOINT_FORGOT_PASSWORD_URL: str | None = None
+    """Optional page of the outside service where users reset their password"""
+
+    TOKEN_ENDPOINT_TIMEOUT: float = 10
+    """Seconds to wait for the endpoint"""
+
+    @property
+    def TOKEN_ENDPOINT_AUTH_FEATURE(self) -> FeatureDetails:
+        description = None
+        if not self.TOKEN_ENDPOINT_AUTH_ENABLED:
+            description = "TOKEN_ENDPOINT_AUTH_ENABLED is false"
+        elif not self.TOKEN_ENDPOINT_URL:
+            description = "TOKEN_ENDPOINT_URL is not set"
+        elif not self.TOKEN_ENDPOINT_URL.startswith("https://"):
+            # the password travels in this request, so it must never go out in plain text
+            description = "TOKEN_ENDPOINT_URL must start with https://"
+
+        return FeatureDetails(enabled=description is None, description=description)
+
+    @property
+    def TOKEN_ENDPOINT_AUTH_READY(self) -> bool:
+        """Validates token endpoint auth settings are all set"""
+        return self.TOKEN_ENDPOINT_AUTH_FEATURE.enabled
+
+    # ===============================================
     # Scraper Configuration
 
     SCRAPER_PROXY_URL: str | None = None

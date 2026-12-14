@@ -26,8 +26,10 @@ class PasswordResetService(BaseService):
             self.logger.error(f"failed to create password reset for {email=}: user doesn't exists")
             # Do not raise exception here as we don't want to confirm to the client that the Email doesn't exists
             return None
-        elif user.auth_method == AuthMethod.LDAP:
-            self.logger.error(f"failed to create password reset for {email=}: user controlled by LDAP")
+        elif user.auth_method != AuthMethod.MEALIE:
+            self.logger.error(
+                f"failed to create password reset for {email=}: user controlled by {user.auth_method.value}"
+            )
             return None
 
         self._delete_user_tokens(user.id)
