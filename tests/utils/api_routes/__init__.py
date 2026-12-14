@@ -91,6 +91,8 @@ groups_preferences = "/api/groups/preferences"
 """`/api/groups/preferences`"""
 groups_reports = "/api/groups/reports"
 """`/api/groups/reports`"""
+groups_seeders_food_unit_conversions = "/api/groups/seeders/food-unit-conversions"
+"""`/api/groups/seeders/food-unit-conversions`"""
 groups_seeders_foods = "/api/groups/seeders/foods"
 """`/api/groups/seeders/foods`"""
 groups_seeders_units = "/api/groups/seeders/units"
@@ -474,9 +476,19 @@ def households_shopping_lists_item_id(item_id):
     return f"{prefix}/households/shopping/lists/{item_id}"
 
 
+def households_shopping_lists_item_id_consolidate(item_id):
+    """`/api/households/shopping/lists/{item_id}/consolidate`"""
+    return f"{prefix}/households/shopping/lists/{item_id}/consolidate"
+
+
 def households_shopping_lists_item_id_label_settings(item_id):
     """`/api/households/shopping/lists/{item_id}/label-settings`"""
     return f"{prefix}/households/shopping/lists/{item_id}/label-settings"
+
+
+def households_shopping_lists_item_id_missing_conversions(item_id):
+    """`/api/households/shopping/lists/{item_id}/missing-conversions`"""
+    return f"{prefix}/households/shopping/lists/{item_id}/missing-conversions"
 
 
 def households_shopping_lists_item_id_recipe(item_id):

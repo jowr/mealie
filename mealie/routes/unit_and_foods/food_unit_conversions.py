@@ -36,11 +36,11 @@ class FoodUnitConversionsController(BaseUserController):
             self.registered_exceptions,
         )
 
-    def _require_food_and_unit(self, data: FoodUnitConversionCreate) -> None:
+    def _validate_conversion(self, data: FoodUnitConversionCreate) -> None:
         """Answer 404 unless the food and the unit both belong to the caller's group."""
         if not self.repos.ingredient_foods.get_one(data.food_id):
             raise not_found("Food not found.")
-        if not self.repos.ingredient_units.get_one(data.unit_id):
+        if data.unit_id is not None and not self.repos.ingredient_units.get_one(data.unit_id):
             raise not_found("Unit not found.")
 
     @router.get("", response_model=FoodUnitConversionPagination)
@@ -51,7 +51,7 @@ class FoodUnitConversionsController(BaseUserController):
 
     @router.post("", response_model=FoodUnitConversionOut, status_code=201, dependencies=[require(Perm.GROUP_ORGANIZE)])
     def create_one(self, data: FoodUnitConversionCreate):
-        self._require_food_and_unit(data)
+        self._validate_conversion(data)
         save_data = mapper.cast(data, FoodUnitConversionSave, group_id=self.group_id)
         return self.mixins.create_one(save_data)
 
@@ -61,7 +61,7 @@ class FoodUnitConversionsController(BaseUserController):
 
     @router.put("/{item_id}", response_model=FoodUnitConversionOut, dependencies=[require(Perm.GROUP_ORGANIZE)])
     def update_one(self, item_id: UUID4, data: FoodUnitConversionCreate):
-        self._require_food_and_unit(data)
+        self._validate_conversion(data)
         return self.mixins.update_one(data, item_id)
 
     @router.delete("/{item_id}", response_model=FoodUnitConversionOut, dependencies=[require(Perm.GROUP_ORGANIZE)])

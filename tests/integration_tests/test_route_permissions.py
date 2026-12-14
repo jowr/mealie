@@ -27,6 +27,7 @@ EXPECTED_ROUTE_PERMISSIONS: dict[Perm, set[str]] = {
         "POST    /api/groups/labels/merge",
         "PUT     /api/groups/labels/{item_id}",
         "DELETE  /api/groups/labels/{item_id}",
+        "POST    /api/groups/seeders/food-unit-conversions",
         "POST    /api/groups/seeders/foods",
         "POST    /api/groups/seeders/units",
         "POST    /api/households/recipe-actions",

@@ -21,6 +21,7 @@ from mealie.schema.household.group_shopping_list import (
     ShoppingListItemsCollectionOut,
     ShoppingListItemUpdate,
     ShoppingListItemUpdateBulk,
+    ShoppingListMissingConversionOut,
     ShoppingListMultiPurposeLabelCreate,
     ShoppingListOut,
     ShoppingListSave,
@@ -36,6 +37,9 @@ from mealie.schema.response.pagination import OrderDirection, PaginationQuery
 from mealie.services.parser_services._base import DataMatcher
 from mealie.services.parser_services.parser_utils import UnitConverter, merge_quantity_and_unit
 
+# name of the stand-in unit for a food that is counted in pieces and has a conversion without a unit
+PIECE_UNIT_NAME = ""
+
 
 class ShoppingListService:
     DEFAULT_FOOD_FUZZY_MATCH_THRESHOLD = 80
@@ -47,11 +51,11 @@ class ShoppingListService:
         self.list_item_refs = repos.group_shopping_list_item_references
         self.list_refs = repos.group_shopping_list_recipe_refs
         self.data_matcher = DataMatcher(self.repos, food_fuzzy_match_threshold=self.DEFAULT_FOOD_FUZZY_MATCH_THRESHOLD)
-        self._conversions: dict[tuple[UUID4, UUID4], FoodUnitConversionOut] | None = None
+        self._conversions: dict[tuple[UUID4, UUID4 | None], FoodUnitConversionOut] | None = None
 
     @property
-    def conversions(self) -> dict[tuple[UUID4, UUID4], FoodUnitConversionOut]:
-        """Food unit conversions of the group, by (food_id, unit_id); loaded on first use"""
+    def conversions(self) -> dict[tuple[UUID4, UUID4 | None], FoodUnitConversionOut]:
+        """Food unit conversions by (food_id, unit_id), loaded on first use; unit_id is None for a piece"""
         if self._conversions is None:
             all_conversions = self.repos.food_unit_conversions.page_all(PaginationQuery(page=1, per_page=-1)).items
             self._conversions = {(c.food_id, c.unit_id): c for c in all_conversions}
@@ -62,17 +66,64 @@ class ShoppingListService:
         # The conversion replaces the unit's own standard data. The cost: with flour + cup = 120 gram, cups and
         # milliliters of flour no longer merge, until flour + milliliter also has a conversion.
         unit = item.unit or (self.data_matcher.units_by_id.get(item.unit_id) if item.unit_id else None)
-        if not (unit and unit.id and item.food_id):
+        # a unit without id, or an id without unit, is not a piece and has no conversion to look up
+        if not item.food_id or (unit and not unit.id) or (unit is None and item.unit_id):
             return unit
 
-        conversion = self.conversions.get((item.food_id, unit.id))
+        conversion = self.conversions.get((item.food_id, unit.id if unit else None))
         if not conversion:
             return unit
 
+        standard_data = {
+            "standard_quantity": conversion.standard_quantity,
+            "standard_unit": conversion.standard_unit.value,
+        }
+        if unit is None:
+            # a food counted in pieces has no unit, so merging gets a stand-in that carries the conversion
+            return IngredientUnitCreate(name=PIECE_UNIT_NAME, **standard_data)
+
         # a copy, so the shared unit keeps its own standard data
-        return unit.model_copy(
-            update={"standard_quantity": conversion.standard_quantity, "standard_unit": conversion.standard_unit.value}
+        return unit.model_copy(update=standard_data)
+
+    @staticmethod
+    def _set_unit(item: ShoppingListItemBase, unit: IngredientUnitOut | IngredientUnitCreate) -> None:
+        """Set the item's unit, or no unit when it is the stand-in for a food counted in pieces."""
+        is_piece = unit.id is None and unit.name == PIECE_UNIT_NAME
+        item.unit_id = unit.id
+        item.unit = None if is_piece else unit
+
+    @staticmethod
+    def _conversion_factor(
+        from_unit: IngredientUnitOut | IngredientUnitCreate, to_unit: IngredientUnitOut | IngredientUnitCreate
+    ) -> float:
+        """Return how many `to_unit` one `from_unit` is; both units must have standard data."""
+        quantity, _ = UnitConverter().convert(
+            cast(float, from_unit.standard_quantity),
+            cast(str, from_unit.standard_unit),
+            cast(str, to_unit.standard_unit),
         )
+        return quantity / cast(float, to_unit.standard_quantity)
+
+    def _to_shopping_unit(self, item: ShoppingListItemCreate | ShoppingListItemUpdateBulk) -> None:
+        """Express the item in the shopping unit of its food, when the food has one and the units convert."""
+        food = self.data_matcher.foods_by_id.get(item.food_id) if item.food_id else None
+        if not (food and food.shopping_unit_id) or item.unit_id == food.shopping_unit_id:
+            return
+
+        target = self.data_matcher.units_by_id.get(food.shopping_unit_id)
+        if not target:
+            return
+
+        from_unit = self._unit_of(item)
+        to_unit = self._unit_of(item.model_copy(update={"unit_id": target.id, "unit": target}))
+        if not (from_unit and from_unit.standard_unit and to_unit and to_unit.standard_unit):
+            return
+        if not UnitConverter().can_convert(from_unit.standard_unit, to_unit.standard_unit):
+            return
+
+        self._convert_recipe_quantities(item, from_unit, to_unit)
+        item.quantity = (item.quantity or 0) * self._conversion_factor(from_unit, to_unit)
+        self._set_unit(item, target)
 
     def can_merge(self, item1: ShoppingListItemBase, item2: ShoppingListItemBase) -> bool:
         """Check to see if this item can be merged with another item"""
@@ -113,13 +164,9 @@ class ShoppingListService:
             return
 
         # both units have standard data, since the item quantities are already merged
-        factor, _ = UnitConverter().convert(
-            cast(float, from_unit.standard_quantity),
-            cast(str, from_unit.standard_unit),
-            cast(str, to_unit.standard_unit),
-        )
+        factor = ShoppingListService._conversion_factor(from_unit, to_unit)
         for ref in item.recipe_references:
-            ref.recipe_quantity *= factor / cast(float, to_unit.standard_quantity)
+            ref.recipe_quantity *= factor
 
     def merge_items(
         self,
@@ -141,8 +188,7 @@ class ShoppingListService:
             self._convert_recipe_quantities(from_item, from_item_unit, merged_unit)
             self._convert_recipe_quantities(to_item, to_item_unit, merged_unit)
             to_item.quantity = merged_qty
-            to_item.unit_id = merged_unit.id
-            to_item.unit = merged_unit
+            self._set_unit(to_item, merged_unit)
 
         else:
             # No conversion needed, just sum the quantities
@@ -306,6 +352,54 @@ class ShoppingListService:
             if self.shopping_lists.get_one(list_id) is None:
                 raise not_found()
 
+    def _unchecked_items(self, list_id: UUID4) -> list[ShoppingListItemOut]:
+        query = PaginationQuery(per_page=-1, query_filter=f"shopping_list_id={list_id} AND checked=false")
+        return self.list_items.page_all(query).items
+
+    def get_missing_conversions(self, list_id: UUID4) -> list[ShoppingListMissingConversionOut]:
+        """Find the foods whose unchecked items only fail to merge because a unit conversion is missing"""
+        self._require_lists_in_scope([list_id])
+
+        items_by_food: dict[UUID4, list[ShoppingListItemOut]] = {}
+        for item in self._unchecked_items(list_id):
+            if item.food_id:
+                items_by_food.setdefault(item.food_id, []).append(item)
+
+        missing: list[ShoppingListMissingConversionOut] = []
+        for food_items in items_by_food.values():
+            # same food and unchecked, so can_merge only refuses a pair because of its units
+            blocked = [a for a in food_items if any(not self.can_merge(a, b) for b in food_items if b is not a)]
+            if not blocked:
+                continue
+
+            units: dict[UUID4 | None, IngredientUnitOut | None] = {}
+            for item in blocked:
+                unit = self._unit_of(item)
+                if unit is None or not unit.standard_unit:
+                    units.setdefault(item.unit_id, item.unit)
+            if not units:
+                # every unit has standard data, so weight and volume are mixed: any of them can take the conversion
+                units = {item.unit_id: item.unit for item in blocked}
+
+            missing.append(
+                ShoppingListMissingConversionOut(
+                    food=cast(IngredientFoodOut, blocked[0].food), units=list(units.values())
+                )
+            )
+
+        return missing
+
+    def consolidate_list(self, list_id: UUID4) -> tuple[ShoppingListOut, ShoppingListItemsCollectionOut]:
+        """Merge the unchecked items of a list that can merge now, for example after a conversion was added"""
+        self._require_lists_in_scope([list_id])
+
+        # bulk_update_items merges the items it is given among themselves, so all unchecked items go in
+        items = [item.cast(ShoppingListItemUpdateBulk) for item in self._unchecked_items(list_id)]
+        for item in items:
+            self._to_shopping_unit(item)
+        changes = self.bulk_update_items(items)
+        return cast(ShoppingListOut, self.shopping_lists.get_one(list_id)), changes
+
     def bulk_create_items(
         self, create_items: list[ShoppingListItemCreate], auto_find_labels=True
     ) -> ShoppingListItemsCollectionOut:
@@ -365,6 +459,11 @@ class ShoppingListService:
                 create_item.label_id = self.find_matching_label(create_item)
 
             filtered_create_items.append(create_item)
+
+        for create_item in filtered_create_items:
+            self._to_shopping_unit(create_item)
+        for update_item in update_items:
+            self._to_shopping_unit(update_item)
 
         created_items = self.list_items.create_many(filtered_create_items) if filtered_create_items else []
         updated_items = self.list_items.update_many(update_items) if update_items else []
@@ -568,8 +667,7 @@ class ShoppingListService:
                     self._convert_recipe_quantities(existing_item, existing_unit, merged_unit)
                     self._convert_recipe_quantities(new_item, new_unit, merged_unit)
                     existing_item.quantity = merged_qty
-                    existing_item.unit_id = merged_unit.id
-                    existing_item.unit = merged_unit
+                    self._set_unit(existing_item, merged_unit)
                     existing_item.recipe_references[0].recipe_quantity += new_item.recipe_references[0].recipe_quantity
                 elif ingredient.quantity:
                     existing_item.quantity += ingredient.quantity * scale
