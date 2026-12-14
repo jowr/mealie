@@ -139,6 +139,23 @@ Mealie can trust a username forwarded by a reverse proxy that has already authen
 | REVERSE_PROXY_AUTH_SECRET           |         `""`         | Shared secret your proxy must send in `REVERSE_PROXY_AUTH_SECRET_HEADER`. Strongly recommended in production; requests missing it are rejected.                                                                                     |
 | REVERSE_PROXY_AUTH_SECRET_HEADER    | X-Mealie-Reverse-Proxy-Secret | The name of the header your reverse proxy sets to the value of `REVERSE_PROXY_AUTH_SECRET`                                                                                                                                |
 
+### Token Endpoint Auth
+
+Log in with the username and password of an outside service that answers with a JWT. See [Token Endpoint Authentication](../authentication/token-endpoint.md) for how a login works and what it costs.
+
+| Variables                          | Default        | Description                                                                                                       |
+| ---------------------------------- | :------------: | ----------------------------------------------------------------------------------------------------------------- |
+| TOKEN_ENDPOINT_AUTH_ENABLED        | False          | Enables login against the token endpoint                                                                          |
+| TOKEN_ENDPOINT_URL                 | None           | The endpoint the username and password are posted to. Must start with `https://`                                 |
+| TOKEN_ENDPOINT_PROVIDER_NAME       | Token Endpoint | Name of the outside service, shown on the login page                                                              |
+| TOKEN_ENDPOINT_SIGNUP_ENABLED      | True           | Creates a Mealie user the first time someone logs in                                                              |
+| TOKEN_ENDPOINT_TOKEN_FIELD         | token          | Dotted path to the JWT in the response body, e.g. `jwt.token`                                                     |
+| TOKEN_ENDPOINT_ID_CLAIM            | sub            | JWT claim with the user's stable id in the outside service                                                        |
+| TOKEN_ENDPOINT_EMAIL_FIELDS        | claim.email    | Places to read the email from, comma separated and tried in order: `claim.<name>` or `body.<dotted path>`          |
+| TOKEN_ENDPOINT_NAME_FIELDS         | claim.name     | Places to read the full name from, in the same form                                                               |
+| TOKEN_ENDPOINT_FORGOT_PASSWORD_URL | None           | Page of the outside service where users reset their password; replaces the login page's reset link             |
+| TOKEN_ENDPOINT_TIMEOUT             | 10             | Seconds to wait for the endpoint                                                                                  |
+
 ### OpenID Connect (OIDC)
 
 :octicons-tag-24: v1.4.0

@@ -26,7 +26,7 @@
       <ToggleState tag="article">
         <template #activator="{ toggle, modelValue: toggleState }">
           <v-btn
-            v-if="!toggleState && $appInfo.allowPasswordLogin"
+            v-if="!toggleState && canChangePassword"
             color="info"
             class="mt-2 mb-n3"
             @click="toggle"
@@ -37,7 +37,7 @@
             {{ $t("settings.change-password") }}
           </v-btn>
           <v-btn
-            v-else-if="$appInfo.allowPasswordLogin"
+            v-else-if="canChangePassword"
             color="info"
             class="mt-2 mb-n3"
             @click="toggle"
@@ -79,6 +79,9 @@
                     <v-text-field
                       v-model="userCopy.fullName"
                       :label="$t('user.full-name')"
+                      :disabled="detailsFromLogin"
+                      :hint="detailsFromLoginHint"
+                      :persistent-hint="detailsFromLogin"
                       required
                       validate-on="blur"
                       density="comfortable"
@@ -87,6 +90,9 @@
                     <v-text-field
                       v-model="userCopy.email"
                       :label="$t('user.email')"
+                      :disabled="detailsFromLogin"
+                      :hint="detailsFromLoginHint"
+                      :persistent-hint="detailsFromLogin"
                       :rules="[validators.required, validators.email]"
                       validate-on="blur"
                       required
@@ -240,6 +246,7 @@ definePageMeta({
 
 const i18n = useI18n();
 const auth = useMealieAuth();
+const { $appInfo } = useNuxtApp();
 const { getDefaultActivityLabels, getActivityLabel, getActivityKey } = useDefaultActivity();
 const user = computed(() => auth.user.value);
 
@@ -253,6 +260,15 @@ const selectedDefaultActivity = ref(getActivityLabel(i18n, activityPreferences.v
 watch(selectedDefaultActivity, () => {
   activityPreferences.value.defaultActivity = getActivityKey(i18n, selectedDefaultActivity.value) ?? ActivityKey.RECIPES;
 });
+
+// Only Mealie's own accounts have a password here; the others log in through another service.
+const canChangePassword = computed(() => $appInfo.allowPasswordLogin && user.value?.authMethod === "Mealie");
+
+// The token endpoint login overwrites name and email on every login, so editing them here would not last.
+const detailsFromLogin = computed(() => user.value?.authMethod === "TokenEndpoint");
+const detailsFromLoginHint = computed(() =>
+  detailsFromLogin.value ? i18n.t("user.details-from-login", { provider: $appInfo.tokenEndpointProviderName }) : "",
+);
 
 const userCopy = ref({ ...user.value });
 watch(user, () => {

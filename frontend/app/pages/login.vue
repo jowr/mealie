@@ -65,6 +65,12 @@
         </v-card-title>
         <v-card-text class="w-100">
           <v-form @submit.prevent="authenticate">
+            <p
+              v-if="$appInfo.enableTokenEndpointAuth && $appInfo.allowPasswordLogin"
+              class="text-center mb-4"
+            >
+              {{ $t("user.login-token-endpoint", { provider: $appInfo.tokenEndpointProviderName }) }}
+            </p>
             <v-text-field
               v-if="$appInfo.allowPasswordLogin"
               id="username"
@@ -170,7 +176,17 @@
             {{ $t("user.invite-only") }}
           </v-btn>
           <v-btn
-            v-if="$appInfo.allowPasswordLogin"
+            v-if="$appInfo.allowPasswordLogin && $appInfo.enableTokenEndpointAuth && $appInfo.tokenEndpointForgotPasswordUrl"
+            class="mr-auto"
+            variant="text"
+            :href="$appInfo.tokenEndpointForgotPasswordUrl"
+            target="_blank"
+            rel="noopener"
+          >
+            {{ $t("user.reset-password") }}
+          </v-btn>
+          <v-btn
+            v-else-if="$appInfo.allowPasswordLogin"
             class="mr-auto"
             variant="text"
             to="/forgot-password"

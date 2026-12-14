@@ -6,7 +6,7 @@
 */
 
 export type WebhookType = "mealplan";
-export type AuthMethod = "Mealie" | "LDAP" | "OIDC" | "ReverseProxy";
+export type AuthMethod = "Mealie" | "LDAP" | "OIDC" | "ReverseProxy" | "TokenEndpoint";
 
 export interface ChangePassword {
   currentPassword?: string;
@@ -158,6 +158,7 @@ export interface PrivateUser {
   lockedAt: string | null;
   tokensValidAfter: string | null;
   externalAvatarHash: string | null;
+  externalId: string | null;
 }
 export interface LongLiveTokenOut {
   name: string;

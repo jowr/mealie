@@ -941,6 +941,8 @@
     "invite-only": "Invite Only",
     "login": "Login",
     "login-oidc": "Login with",
+    "login-token-endpoint": "Log in with your {provider} account.",
+    "details-from-login": "Copied from {provider} every time you log in",
     "or": "or",
     "logout": "Logout",
     "manage-users": "Manage Users",

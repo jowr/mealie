@@ -28,13 +28,15 @@ vi.mock("~/composables/use-default-activity", () => ({
 vi.mock("~/components/Domain/User/UserAvatar.vue", () => ({ default: { render: () => null } }));
 vi.mock("~/components/Domain/User/UserPasswordStrength.vue", () => ({ default: { render: () => null } }));
 
-function mockUser(email: string) {
+const appInfo = { allowPasswordLogin: true, tokenEndpointProviderName: "Example Login" };
+
+function mockUser(email: string, authMethod = "Mealie") {
   return {
     id: "a5f4e3d2-0000-4000-8000-000000000001",
     username: "user",
     fullName: "Test User",
     email,
-    authMethod: "Mealie",
+    authMethod,
     admin: false,
     group: "home",
     household: "family",
@@ -47,12 +49,13 @@ describe("profile email validation", () => {
     mocks.updateOne.mockResolvedValue({ response: { status: 200 } });
     vi.stubGlobal("definePageMeta", vi.fn());
     vi.stubGlobal("useSeoMeta", vi.fn());
+    vi.stubGlobal("useNuxtApp", () => ({ $appInfo: appInfo }));
   });
 
   afterEach(() => vi.unstubAllGlobals());
 
-  async function submitWithEmail(email: string) {
-    vi.stubGlobal("useMealieAuth", () => ({ user: ref(mockUser(email)), getSession: mocks.getSession }));
+  async function submitWithEmail(email: string, authMethod = "Mealie") {
+    vi.stubGlobal("useMealieAuth", () => ({ user: ref(mockUser(email, authMethod)), getSession: mocks.getSession }));
     const wrapper = mount(ProfileEditPage, {
       global: {
         plugins: [
@@ -69,7 +72,7 @@ describe("profile email validation", () => {
               () => slots.default?.({ modelValue: false }),
           },
         },
-        mocks: { $appInfo: { allowPasswordLogin: true }, $globals: { icons: {} } },
+        mocks: { $appInfo: appInfo, $globals: { icons: {} } },
       },
     });
     try {
@@ -94,5 +97,10 @@ describe("profile email validation", () => {
       "a5f4e3d2-0000-4000-8000-000000000001",
       expect.objectContaining({ email: "user@example.com" }),
     );
+  });
+
+  test("says name and email come from the token endpoint login", async () => {
+    const text = await submitWithEmail("user@example.com", "TokenEndpoint");
+    expect(text).toContain("Copied from Example Login every time you log in");
   });
 });

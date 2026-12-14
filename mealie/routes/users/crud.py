@@ -44,6 +44,11 @@ class UserController(BaseUserController):
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, ErrorResponse.respond(self.t("user.ldap-update-password-unavailable"))
             )
+        if self.user.auth_method != AuthMethod.MEALIE:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                ErrorResponse.respond(self.t("user.external-update-password-unavailable")),
+            )
         if not CredentialsProvider.verify_password(password_change.current_password, self.user.password):
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, ErrorResponse.respond(self.t("user.invalid-current-password"))
