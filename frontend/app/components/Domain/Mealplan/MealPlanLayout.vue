@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts">
-import { getScaledRecipes } from "~/composables/use-group-mealplan";
+import { getPlannedMeals, getScaledRecipes } from "~/composables/use-group-mealplan";
 import type { DaySection, Days, MealsByDate } from "~/composables/use-group-mealplan";
 import { useGlobalI18n } from "~/composables/use-global-i18n";
 
@@ -43,6 +43,7 @@ function getDay(day: MealsByDate): Days {
     endDate: day.endDate,
     sections,
     recipes: getScaledRecipes(day.meals),
+    meals: getPlannedMeals(day.meals),
   };
 }
 </script>

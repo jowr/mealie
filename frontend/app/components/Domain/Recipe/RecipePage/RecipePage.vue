@@ -256,6 +256,7 @@ import { useLoggedInState } from "~/composables/use-logged-in-state";
 import { useNavigationWarning } from "~/composables/use-navigation-warning";
 import { useUnitConversion, useUnitSystem } from "~/composables/recipes";
 import { useHouseholdSelf } from "~/composables/use-households";
+import { useFoodUnitConversionStore } from "~/composables/store";
 
 const recipe = defineModel<RecipeOut>({ required: true });
 
@@ -282,12 +283,20 @@ const { pageMode, setMode, isEditForm, isEditJSON, isCookMode, isEditMode, isPar
 const { deactivateNavigationWarning } = useNavigationWarning();
 const scale = ref(1);
 
-const { unitSystem } = useUnitSystem();
-const { convertIngredient } = useUnitConversion();
+const { unitSystem, showByWeight } = useUnitSystem();
+const { convertIngredient, convertIngredientToWeight } = useUnitConversion();
+// the conversions are private to the group, so a visitor of a public recipe has none
+// They are only loaded once the reader shows ingredients by weight, not on every recipe view.
+const { store: foodUnitConversions, ensureLoaded: loadFoodUnitConversions } = useFoodUnitConversionStore(undefined, { lazy: true });
+watch(() => showByWeight.value && isOwnGroup.value, (byWeight) => {
+  if (byWeight) {
+    loadFoodUnitConversions();
+  }
+}, { immediate: true });
 
 /**
  * The recipe as the reader asked to see it — the recipe itself unless they've opted into a unit
- * system. Cook mode, print and the ingredient list all read this, so they convert together.
+ * system or into weights. Cook mode, print and the ingredient list all read this, so they convert together.
  *
  * Returns `recipe` by identity whenever nothing is being converted, and always does so in edit
  * mode. That is load-bearing rather than cosmetic: `recipe` is a defineModel the editors below
@@ -295,15 +304,20 @@ const { convertIngredient } = useUnitConversion();
  * display-only and never reaches anything that saves.
  */
 const displayedRecipe = computed<RecipeOut>(() => {
-  if (isEditMode.value || !unitSystem.value) {
+  const byWeight = showByWeight.value && isOwnGroup.value;
+  if (isEditMode.value || (!unitSystem.value && !byWeight)) {
     return recipe.value;
   }
 
   return {
     ...recipe.value,
-    recipeIngredient: recipe.value.recipeIngredient.map(
-      ingredient => convertIngredient(ingredient, unitSystem.value!, scale.value),
-    ),
+    recipeIngredient: recipe.value.recipeIngredient.map((ingredient) => {
+      // a weight wins over the unit system; what has no known weight follows the system
+      const weighed = byWeight ? convertIngredientToWeight(ingredient, foodUnitConversions.value, scale.value) : ingredient;
+      return weighed === ingredient && unitSystem.value
+        ? convertIngredient(ingredient, unitSystem.value, scale.value)
+        : weighed;
+    }),
   };
 });
 
