@@ -941,6 +941,8 @@
     "invite-only": "Kun inviterede",
     "login": "Log på",
     "login-oidc": "Log ind med",
+    "login-token-endpoint": "Log ind med din {provider}-konto.",
+    "details-from-login": "Hentes fra {provider}, hver gang du logger ind",
     "or": "eller",
     "logout": "Log ud",
     "manage-users": "Administrer brugere",
