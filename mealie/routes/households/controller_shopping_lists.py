@@ -7,7 +7,9 @@ from pydantic import UUID4
 from mealie.routes._base.base_controllers import BaseCrudController
 from mealie.routes._base.controller import controller
 from mealie.routes._base.mixins import HttpRepo
+from mealie.routes._base.permissions import bad_request
 from mealie.schema.household.group_shopping_list import (
+    ShoppingListAddMealParams,
     ShoppingListAddRecipeParams,
     ShoppingListAddRecipeParamsBulk,
     ShoppingListCreate,
@@ -34,6 +36,7 @@ from mealie.services.event_bus_service.event_types import (
     EventShoppingListItemBulkData,
     EventTypes,
 )
+from mealie.services.household_services.meal_service import MealExpansionError
 from mealie.services.household_services.shopping_lists import ShoppingListService
 
 item_router = APIRouter(prefix="/households/shopping/items", tags=["Households: Shopping List Items"])
@@ -300,6 +303,25 @@ class ShoppingListController(BaseCrudController):
         shopping_list, items = self.service.remove_recipe_ingredients_from_list(
             item_id, recipe_id, data.recipe_decrement_quantity if data else 1
         )
+
+        publish_list_item_events(self.publish_event, items)
+        return shopping_list
+
+    @router.post("/{item_id}/meal", response_model=ShoppingListOut)
+    def add_meal_to_list(self, item_id: UUID4, data: ShoppingListAddMealParams):
+        try:
+            shopping_list, items = self.service.add_meal_to_list(
+                item_id, data.meal_id, data.servings, data.plan_entry_id
+            )
+        except MealExpansionError as e:
+            raise bad_request(str(e)) from e
+
+        publish_list_item_events(self.publish_event, items)
+        return shopping_list
+
+    @router.post("/{item_id}/meal/{reference_id}/delete", response_model=ShoppingListOut)
+    def remove_meal_from_list(self, item_id: UUID4, reference_id: UUID4):
+        shopping_list, items = self.service.remove_meal_from_list(item_id, reference_id)
 
         publish_list_item_events(self.publish_event, items)
         return shopping_list

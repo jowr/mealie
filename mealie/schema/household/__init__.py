@@ -18,6 +18,7 @@ from .group_recipe_action import (
     GroupRecipeActionType,
 )
 from .group_shopping_list import (
+    ShoppingListAddMealParams,
     ShoppingListAddRecipeParams,
     ShoppingListAddRecipeParamsBulk,
     ShoppingListCreate,
@@ -31,6 +32,7 @@ from .group_shopping_list import (
     ShoppingListItemsCollectionOut,
     ShoppingListItemUpdate,
     ShoppingListItemUpdateBulk,
+    ShoppingListMealRefOut,
     ShoppingListMissingConversionOut,
     ShoppingListMultiPurposeLabelCreate,
     ShoppingListMultiPurposeLabelOut,
@@ -67,6 +69,20 @@ from .household_preferences import (
 )
 from .household_statistics import HouseholdStatistics
 from .invite_token import EmailInvitation, EmailInvitationResponse, InviteTokenCreate, InviteTokenOut, InviteTokenSave
+from .meal import (
+    MealCreate,
+    MealExpanded,
+    MealExpandedFood,
+    MealExpandedRecipe,
+    MealItemCreate,
+    MealItemOut,
+    MealItemType,
+    MealOut,
+    MealPagination,
+    MealSave,
+    MealSummary,
+    MealUpdate,
+)
 from .webhook import WebhookCreate, WebhookOut, WebhookPagination, WebhookSave, WebhookType
 
 __all__ = [
@@ -88,6 +104,7 @@ __all__ = [
     "GroupEventNotifierUpdate",
     "GroupEventPagination",
     "HouseholdStatistics",
+    "ShoppingListAddMealParams",
     "ShoppingListAddRecipeParams",
     "ShoppingListAddRecipeParamsBulk",
     "ShoppingListCreate",
@@ -101,6 +118,7 @@ __all__ = [
     "ShoppingListItemUpdate",
     "ShoppingListItemUpdateBulk",
     "ShoppingListItemsCollectionOut",
+    "ShoppingListMealRefOut",
     "ShoppingListMissingConversionOut",
     "ShoppingListMultiPurposeLabelCreate",
     "ShoppingListMultiPurposeLabelOut",
@@ -137,4 +155,16 @@ __all__ = [
     "InviteTokenOut",
     "InviteTokenSave",
     "SetPermissions",
+    "MealCreate",
+    "MealExpanded",
+    "MealExpandedFood",
+    "MealExpandedRecipe",
+    "MealItemCreate",
+    "MealItemOut",
+    "MealItemType",
+    "MealOut",
+    "MealPagination",
+    "MealSave",
+    "MealSummary",
+    "MealUpdate",
 ]

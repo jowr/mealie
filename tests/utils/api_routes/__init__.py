@@ -121,6 +121,8 @@ households_mealplans_rules = "/api/households/mealplans/rules"
 """`/api/households/mealplans/rules`"""
 households_mealplans_today = "/api/households/mealplans/today"
 """`/api/households/mealplans/today`"""
+households_meals = "/api/households/meals"
+"""`/api/households/meals`"""
 households_members = "/api/households/members"
 """`/api/households/members`"""
 households_permissions = "/api/households/permissions"
@@ -451,6 +453,16 @@ def households_mealplans_rules_item_id(item_id):
     return f"{prefix}/households/mealplans/rules/{item_id}"
 
 
+def households_meals_item_id(item_id):
+    """`/api/households/meals/{item_id}`"""
+    return f"{prefix}/households/meals/{item_id}"
+
+
+def households_meals_item_id_expanded(item_id):
+    """`/api/households/meals/{item_id}/expanded`"""
+    return f"{prefix}/households/meals/{item_id}/expanded"
+
+
 def households_recipe_actions_item_id(item_id):
     """`/api/households/recipe-actions/{item_id}`"""
     return f"{prefix}/households/recipe-actions/{item_id}"
@@ -484,6 +496,16 @@ def households_shopping_lists_item_id_consolidate(item_id):
 def households_shopping_lists_item_id_label_settings(item_id):
     """`/api/households/shopping/lists/{item_id}/label-settings`"""
     return f"{prefix}/households/shopping/lists/{item_id}/label-settings"
+
+
+def households_shopping_lists_item_id_meal(item_id):
+    """`/api/households/shopping/lists/{item_id}/meal`"""
+    return f"{prefix}/households/shopping/lists/{item_id}/meal"
+
+
+def households_shopping_lists_item_id_meal_reference_id_delete(item_id, reference_id):
+    """`/api/households/shopping/lists/{item_id}/meal/{reference_id}/delete`"""
+    return f"{prefix}/households/shopping/lists/{item_id}/meal/{reference_id}/delete"
 
 
 def households_shopping_lists_item_id_missing_conversions(item_id):

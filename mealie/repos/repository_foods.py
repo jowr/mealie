@@ -4,6 +4,7 @@ from pydantic import UUID4
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import joinedload, with_expression
 
+from mealie.db.models.household.meal import MealItem
 from mealie.db.models.household.shopping_list import ShoppingListItem
 from mealie.db.models.recipe.ingredient import (
     IngredientFoodModel,
@@ -12,6 +13,7 @@ from mealie.db.models.recipe.ingredient import (
 )
 from mealie.schema.recipe.recipe_ingredient import IngredientFoodOut
 
+from ._utils import repoint_meal_contributions
 from .repository_generic import GroupRepositoryGeneric
 
 
@@ -143,6 +145,9 @@ class RepositoryFood(GroupRepositoryGeneric[IngredientFoodOut, IngredientFoodMod
         self.session.execute(
             update(ShoppingListItem).where(ShoppingListItem.food_id == from_food).values(food_id=to_food)
         )
+
+        self.session.execute(update(MealItem).where(MealItem.food_id == from_food).values(food_id=to_food))
+        repoint_meal_contributions(self.session, self.group_id, "food_id", from_food, to_food)
 
         # a unit conversion moves to the kept food, unless that food already has one for the unit
         kept_unit_ids = {conversion.unit_id for conversion in to_model.unit_conversions}

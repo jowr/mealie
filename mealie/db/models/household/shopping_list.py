@@ -2,6 +2,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+import sqlalchemy as sa
 from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, UniqueConstraint, event, orm
 from sqlalchemy.ext.associationproxy import AssociationProxy, association_proxy
 from sqlalchemy.ext.orderinglist import ordering_list
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from ..recipe import RecipeModel
     from ..users import User
     from .household import Household
+    from .meal import Meal
 
 
 class ShoppingListItemRecipeReference(BaseMixins, SqlAlchemyBase):
@@ -121,6 +123,34 @@ class ShoppingListRecipeReference(BaseMixins, SqlAlchemyBase):
         pass
 
 
+class ShoppingListMealReference(BaseMixins, SqlAlchemyBase):
+    __tablename__ = "shopping_list_meal_references"
+    id: FilterableColumn[GUID] = mapped_column(GUID, primary_key=True, default=GUID.generate)
+
+    shopping_list_id: FilterableColumn[GUID] = mapped_column(
+        GUID, ForeignKey("shopping_lists.id"), nullable=False, index=True
+    )
+    shopping_list: Mapped[ShoppingList] = orm.relationship("ShoppingList", back_populates="meal_references")
+    group_id: AssociationProxy[GUID] = association_proxy("shopping_list", "group_id")
+    household_id: AssociationProxy[GUID] = association_proxy("shopping_list", "household_id")
+
+    meal_id: FilterableColumn[GUID | None] = mapped_column(
+        GUID, ForeignKey("meals.id", ondelete="SET NULL"), index=True
+    )
+    meal: Mapped[Meal | None] = orm.relationship("Meal", back_populates="shopping_list_meal_refs")
+    meal_name: Mapped[str] = mapped_column(String, nullable=False)
+    """Name of the meal when it was added, so the reference still reads well after the meal is deleted"""
+    servings: Mapped[float] = mapped_column(Float, nullable=False)
+    contributions: Mapped[dict] = mapped_column(sa.JSON, nullable=False)
+    """What the meal put on the list before merging, see `MealContributions` in the shopping list service"""
+
+    model_config = AutoInitOptions(exclude={"id", "meal", "shopping_list"})
+
+    @auto_init()
+    def __init__(self, **_) -> None:
+        pass
+
+
 class ShoppingListMultiPurposeLabel(SqlAlchemyBase, BaseMixins):
     __tablename__ = "shopping_lists_multi_purpose_labels"
     __table_args__ = (UniqueConstraint("shopping_list_id", "label_id", name="shopping_list_id_label_id_key"),)
@@ -167,6 +197,10 @@ class ShoppingList(SqlAlchemyBase, BaseMixins):
     recipe_references: Mapped[list[ShoppingListRecipeReference]] = orm.relationship(
         ShoppingListRecipeReference, cascade="all, delete, delete-orphan"
     )
+    # managed only by ShoppingListService.add_meal_to_list and remove_meal_from_list
+    meal_references: Mapped[list[ShoppingListMealReference]] = orm.relationship(
+        ShoppingListMealReference, back_populates="shopping_list", cascade="all, delete, delete-orphan"
+    )
     label_settings: Mapped[list[ShoppingListMultiPurposeLabel]] = orm.relationship(
         ShoppingListMultiPurposeLabel,
         cascade="all, delete, delete-orphan",
@@ -174,7 +208,7 @@ class ShoppingList(SqlAlchemyBase, BaseMixins):
         collection_class=ordering_list("position"),
     )
     extras: Mapped[list[ShoppingListExtras]] = orm.relationship("ShoppingListExtras", cascade="all, delete-orphan")
-    model_config = AutoInitOptions(exclude={"id", "list_items"})
+    model_config = AutoInitOptions(exclude={"id", "list_items", "meal_references"})
 
     @api_extras
     @auto_init()

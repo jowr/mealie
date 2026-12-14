@@ -1,10 +1,10 @@
 import datetime
 from datetime import date, timedelta
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import UUID4, ConfigDict, Field, field_validator, model_validator
 from pydantic_core.core_schema import ValidationInfo
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import LoaderOption
@@ -13,6 +13,7 @@ from mealie.db.models.household import GroupMealPlan
 from mealie.db.models.users.users import User
 from mealie.schema._mealie import MealieModel
 from mealie.schema._mealie.mealie_model import MealieOutModel, UpdatedAtField
+from mealie.schema.household.meal import MealSummary
 from mealie.schema.recipe.recipe import RecipeSummary
 from mealie.schema.response.pagination import PaginationBase
 
@@ -62,16 +63,24 @@ class PlanEntryCreate(MealieModel):
     entry_type: PlanEntryType = PlanEntryType.breakfast
     title: str = ""
     text: str = ""
-    recipe_id: Annotated[UUID | None, Field(validate_default=True)] = None
+    recipe_id: UUID | None = None
     recipe_scale: Annotated[float, Field(gt=0)] = 1.0
+    meal_id: UUID4 | None = None
+    meal_servings: float | None = Field(None, gt=0)
+    """Number of servings planned for the meal; the meal's own servings when empty"""
 
-    @field_validator("recipe_id")
-    @classmethod
-    def id_or_title(cls, value, info: ValidationInfo):
-        if bool(value) is False and bool(info.data["title"]) is False:
-            raise ValueError(f"`recipe_id={value}` or `title={info.data['title']}` must be provided")
+    @model_validator(mode="after")
+    def recipe_or_meal_or_title(self) -> Self:
+        if self.recipe_id and self.meal_id:
+            raise ValueError("`recipe_id` and `meal_id` cannot both be set")
+        if not (self.recipe_id or self.meal_id or self.title):
+            raise ValueError(f"`recipe_id={self.recipe_id}`, `meal_id` or `title={self.title}` must be provided")
 
-        return value
+        # servings of an earlier meal must not stay behind when the entry switches to a recipe
+        if self.meal_id is None:
+            self.meal_servings = None
+
+        return self
 
     _validate_end_date = field_validator("end_date")(validate_end_date)
 
@@ -92,6 +101,7 @@ class PlanEntryOut(PlanEntryUpdate, MealieOutModel):
     household_id: UUID
     position: int = 0
     recipe: RecipeSummary | None = None
+    meal: MealSummary | None = None
     updated_at: datetime.datetime | None = UpdatedAtField(None)
     model_config = ConfigDict(from_attributes=True)
 
@@ -99,6 +109,7 @@ class PlanEntryOut(PlanEntryUpdate, MealieOutModel):
     def loader_options(cls) -> list[LoaderOption]:
         return [
             selectinload(GroupMealPlan.recipe).options(*RecipeSummary.loader_options()),
+            selectinload(GroupMealPlan.meal),
             selectinload(GroupMealPlan.user).load_only(User.household_id),
         ]
 

@@ -3,11 +3,13 @@ from collections.abc import Iterable
 from pydantic import UUID4, BaseModel
 from sqlalchemy import select, update
 
+from mealie.db.models.household.meal import MealItem
 from mealie.db.models.household.shopping_list import ShoppingListItem
 from mealie.db.models.recipe.ingredient import IngredientFoodModel, IngredientUnitModel
 from mealie.lang.providers import get_locale_context
 from mealie.schema.recipe.recipe_ingredient import IngredientUnitOut, StandardizedUnitType
 
+from ._utils import repoint_meal_contributions
 from .repository_generic import GroupRepositoryGeneric
 
 
@@ -133,6 +135,8 @@ class RepositoryUnit(GroupRepositoryGeneric[IngredientUnitOut, IngredientUnitMod
         self.session.execute(
             update(ShoppingListItem).where(ShoppingListItem.unit_id == from_unit).values(unit_id=to_unit)
         )
+        self.session.execute(update(MealItem).where(MealItem.unit_id == from_unit).values(unit_id=to_unit))
+        repoint_meal_contributions(self.session, self.group_id, "unit_id", from_unit, to_unit)
         # a food's shopping unit is the same kind of reference, so it moves to the kept unit too
         self.session.execute(
             update(IngredientFoodModel)

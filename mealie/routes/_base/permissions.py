@@ -49,6 +49,11 @@ def not_found(message: str | None = None) -> HTTPException:
     return _error(status.HTTP_404_NOT_FOUND, message)
 
 
+def bad_request(message: str) -> HTTPException:
+    """The request is understood but cannot be carried out as sent."""
+    return _error(status.HTTP_400_BAD_REQUEST, message)
+
+
 class RequirePermission:
     """
     Route dependency that answers 403 unless the current user holds `perm`. The instance stays on the
