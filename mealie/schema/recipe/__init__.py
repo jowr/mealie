@@ -28,6 +28,12 @@ from .recipe_comments import (
     RecipeCommentUpdate,
     RecipeCommentUser,
 )
+from .recipe_food_unit_conversion import (
+    FoodUnitConversionCreate,
+    FoodUnitConversionOut,
+    FoodUnitConversionPagination,
+    FoodUnitConversionSave,
+)
 from .recipe_image_types import RecipeImageTypes
 from .recipe_ingredient import (
     IngredientConfidence,
@@ -110,6 +116,10 @@ from .recipe_tool import ToolWithRecipes
 from .request_helpers import RecipeDuplicate, UpdateImageResponse
 
 __all__ = [
+    "FoodUnitConversionCreate",
+    "FoodUnitConversionOut",
+    "FoodUnitConversionPagination",
+    "FoodUnitConversionSave",
     "ToolWithRecipes",
     "RecipeTimelineEventCreate",
     "RecipeTimelineEventIn",

@@ -6,6 +6,8 @@
 */
 
 export type ExportTypes = "json";
+export type StandardizedUnitType =
+  "fluid_ounce" | "cup" | "ounce" | "pound" | "milliliter" | "liter" | "gram" | "kilogram";
 export type RegisteredParser = "nlp" | "brute" | "openai";
 export type OrderByNullPosition = "first" | "last";
 export type OrderDirection = "asc" | "desc";
@@ -120,6 +122,27 @@ export interface ExportBase {
 export interface ExportRecipes {
   recipes: string[];
   exportType?: ExportTypes;
+}
+export interface FoodUnitConversionCreate {
+  foodId: string;
+  unitId: string;
+  standardQuantity: number;
+  standardUnit: StandardizedUnitType;
+}
+export interface FoodUnitConversionOut {
+  foodId: string;
+  unitId: string;
+  standardQuantity: number;
+  standardUnit: StandardizedUnitType;
+  groupId: string;
+  id: string;
+}
+export interface FoodUnitConversionSave {
+  foodId: string;
+  unitId: string;
+  standardQuantity: number;
+  standardUnit: StandardizedUnitType;
+  groupId: string;
 }
 export interface IngredientConfidence {
   average?: number | null;

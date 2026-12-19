@@ -28,7 +28,11 @@ from mealie.db.models.household.shopping_list import (
 from mealie.db.models.household.webhooks import GroupWebhooksModel
 from mealie.db.models.recipe.category import Category, recipes_to_categories
 from mealie.db.models.recipe.comment import RecipeComment
-from mealie.db.models.recipe.ingredient import IngredientFoodModel, IngredientUnitModel
+from mealie.db.models.recipe.ingredient import (
+    IngredientFoodModel,
+    IngredientFoodUnitConversionModel,
+    IngredientUnitModel,
+)
 from mealie.db.models.recipe.labels import MultiPurposeLabel
 from mealie.db.models.recipe.recipe import RecipeModel
 from mealie.db.models.recipe.recipe_timeline import RecipeTimelineEvent
@@ -65,6 +69,7 @@ from mealie.schema.labels import MultiPurposeLabelOut
 from mealie.schema.meal_plan.new_meal import PlanEntryOut
 from mealie.schema.meal_plan.plan_rules import PlanRulesOut
 from mealie.schema.recipe import RecipeCommentOut, RecipeOut
+from mealie.schema.recipe.recipe_food_unit_conversion import FoodUnitConversionOut
 from mealie.schema.recipe.recipe_ingredient import IngredientFoodOut, IngredientUnitOut
 from mealie.schema.recipe.recipe_organizers import CategoryOut, TagOut, ToolOut
 from mealie.schema.recipe.recipe_share_token import RecipeShareTokenOut
@@ -297,6 +302,18 @@ class AllRepositories:
     @cached_property
     def ingredient_units(self) -> RepositoryUnit:
         return RepositoryUnit(self.session, PK_ID, IngredientUnitModel, IngredientUnitOut, group_id=self.group_id)
+
+    @cached_property
+    def food_unit_conversions(
+        self,
+    ) -> GroupRepositoryGeneric[FoodUnitConversionOut, IngredientFoodUnitConversionModel]:
+        return GroupRepositoryGeneric(
+            self.session,
+            PK_ID,
+            IngredientFoodUnitConversionModel,
+            FoodUnitConversionOut,
+            group_id=self.group_id,
+        )
 
     @cached_property
     def tools(self) -> RepositoryTools:
