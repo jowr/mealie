@@ -81,7 +81,8 @@
         "user-updated": "Bruger opdateret",
         "password-updated": "Adgangskoden blev opdateret",
         "invalid-current-password": "Ugyldig nuværende adgangskode",
-        "ldap-update-password-unavailable": "Kan ikke opdatere adgangskoden, brugeren styres af LDAP"
+        "ldap-update-password-unavailable": "Kan ikke opdatere adgangskoden, brugeren styres af LDAP",
+        "external-update-password-unavailable": "Kan ikke opdatere adgangskoden, den styres af den tjeneste, du logger ind med"
     },
     "group": {
         "report-deleted": "Rapporten er slettet."
