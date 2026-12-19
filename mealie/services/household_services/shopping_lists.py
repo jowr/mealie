@@ -537,7 +537,20 @@ class ShoppingListService:
 
                 # since this is the same recipe, we combine the quanities, rather than the scales
                 # all items will have exactly one recipe reference
-                if ingredient.quantity:
+                if ingredient.quantity and existing_item.unit_id != new_item.unit_id:
+                    # can_merge only lets different units through when both have standard data
+                    existing_unit = cast(IngredientUnitOut, self._unit_of(existing_item))
+                    new_unit = cast(IngredientUnitOut, self._unit_of(new_item))
+                    merged_qty, merged_unit = merge_quantity_and_unit(
+                        new_item.quantity, new_unit, existing_item.quantity, existing_unit
+                    )
+                    self._convert_recipe_quantities(existing_item, existing_unit, merged_unit)
+                    self._convert_recipe_quantities(new_item, new_unit, merged_unit)
+                    existing_item.quantity = merged_qty
+                    existing_item.unit_id = merged_unit.id
+                    existing_item.unit = merged_unit
+                    existing_item.recipe_references[0].recipe_quantity += new_item.recipe_references[0].recipe_quantity
+                elif ingredient.quantity:
                     existing_item.quantity += ingredient.quantity * scale
                     existing_item.recipe_references[0].recipe_quantity += ingredient.quantity  # type: ignore
 

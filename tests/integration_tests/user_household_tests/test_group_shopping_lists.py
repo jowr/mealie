@@ -887,6 +887,57 @@ def test_shopping_list_remove_recipe_merged_across_units(
     assert remove_recipe(kept) == []
 
 
+def test_shopping_list_add_recipe_repeated_ingredient_in_different_units(
+    api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut
+):
+    database = unique_user.repos
+    food = database.ingredient_foods.create(IngredientFoodSave(name=random_string(10), group_id=unique_user.group_id))
+    cup, milliliter = (
+        database.ingredient_units.create(
+            IngredientUnitSave(
+                name=random_string(10),
+                group_id=unique_user.group_id,
+                standard_quantity=standard_quantity,
+                standard_unit="milliliter",
+            )
+        )
+        for standard_quantity in (250, 1)
+    )
+    recipe = database.recipes.create(
+        RecipeDraft(
+            name=random_string(10),
+            user_id=unique_user.user_id,
+            group_id=unique_user.group_id,
+            recipe_ingredient=[
+                RecipeIngredient(food=food, unit=cup, quantity=1),
+                RecipeIngredient(food=food, unit=milliliter, quantity=125),
+            ],
+        )
+    )
+
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe(shopping_list.id),
+        json=utils.jsonify(
+            [ShoppingListAddRecipeParamsBulk(recipe_id=recipe.id, recipe_increment_quantity=2).model_dump()]
+        ),
+        headers=unique_user.token,
+    )
+    items = utils.assert_deserialize(response, 200)["listItems"]
+
+    # 1 cup + 125 ml is 1.5 cup per recipe, not 126 cup
+    assert len(items) == 1
+    assert items[0]["unitId"] == str(cup.id)
+    assert items[0]["quantity"] == pytest.approx(3)
+    assert items[0]["recipeReferences"][0]["recipeQuantity"] == pytest.approx(1.5)
+
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe_recipe_id_delete(shopping_list.id, recipe.id),
+        json={"recipeDecrementQuantity": 2},
+        headers=unique_user.token,
+    )
+    assert utils.assert_deserialize(response, 200)["listItems"] == []
+
+
 def test_shopping_lists_add_recipe_with_merge(
     api_client: TestClient,
     unique_user: TestUser,
