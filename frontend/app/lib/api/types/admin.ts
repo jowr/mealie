@@ -17,6 +17,9 @@ export interface AdminAboutInfo {
   oidcRedirect: boolean;
   oidcProviderName: string;
   enableReverseProxyAuth: boolean;
+  enableTokenEndpointAuth: boolean;
+  tokenEndpointProviderName: string;
+  tokenEndpointForgotPasswordUrl?: string | null;
   tokenTime: number;
   allowedIframeHosts?: string[];
   brandingName?: string;
@@ -52,6 +55,9 @@ export interface AppInfo {
   oidcRedirect: boolean;
   oidcProviderName: string;
   enableReverseProxyAuth: boolean;
+  enableTokenEndpointAuth: boolean;
+  tokenEndpointProviderName: string;
+  tokenEndpointForgotPasswordUrl?: string | null;
   tokenTime: number;
   allowedIframeHosts?: string[];
   brandingName?: string;

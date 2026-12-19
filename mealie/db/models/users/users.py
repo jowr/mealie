@@ -46,6 +46,7 @@ class AuthMethod(enum.Enum):
     LDAP = "LDAP"
     OIDC = "OIDC"
     REVERSE_PROXY = "ReverseProxy"
+    TOKEN_ENDPOINT = "TokenEndpoint"
 
 
 class User(SqlAlchemyBase, BaseMixins):
@@ -71,6 +72,9 @@ class User(SqlAlchemyBase, BaseMixins):
     # Digest of the OIDC picture claim the stored avatar was built from, so repeat logins
     # don't re-download an image that hasn't changed.
     external_avatar_hash: Mapped[str | None] = mapped_column(String, default=None)
+    # Stable id of the user in the outside service that logs them in (token endpoint login). Matched
+    # before the email, because an email can change.
+    external_id: Mapped[str | None] = mapped_column(String, unique=True, index=True, default=None)
     login_attemps: Mapped[int | None] = mapped_column(Integer, default=0)
     locked_at: Mapped[datetime | None] = mapped_column(NaiveDateTime, default=None)
     tokens_valid_after: Mapped[datetime | None] = mapped_column(NaiveDateTime, default=None)

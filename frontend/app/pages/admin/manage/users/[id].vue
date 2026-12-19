@@ -170,7 +170,8 @@ const households = useHouseholdsInGroup(computed(() => user.value?.groupId || ""
 
 const disabledFields = computed(() => {
   const fields: string[] = [];
-  if (user.value?.authMethod !== "Mealie") {
+  // LDAP and OIDC decide admin rights themselves; Mealie and token endpoint users get them here
+  if (user.value?.authMethod !== "Mealie" && user.value?.authMethod !== "TokenEndpoint") {
     fields.push("admin");
   }
   if (user.value?.admin) {

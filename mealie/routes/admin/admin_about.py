@@ -37,6 +37,9 @@ class AdminAboutController(BaseAdminController):
             oidc_redirect=settings.OIDC_AUTO_REDIRECT,
             oidc_provider_name=settings.OIDC_PROVIDER_NAME,
             enable_reverse_proxy_auth=settings.REVERSE_PROXY_AUTH_READY,
+            enable_token_endpoint_auth=settings.TOKEN_ENDPOINT_AUTH_READY,
+            token_endpoint_provider_name=settings.TOKEN_ENDPOINT_PROVIDER_NAME,
+            token_endpoint_forgot_password_url=settings.TOKEN_ENDPOINT_FORGOT_PASSWORD_URL,
         )
 
     @router.get("/statistics", response_model=AppStatistics)
