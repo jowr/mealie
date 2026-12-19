@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, time, timedelta
 
+import pytest
 from dateutil.parser import parse as parse_dt
 from dateutil.tz import tzlocal
 from fastapi.testclient import TestClient
@@ -8,6 +9,7 @@ from pydantic import UUID4
 from mealie.schema.household.household import HouseholdRecipeSummary
 from mealie.schema.meal_plan.new_meal import PlanEntryCreate
 from mealie.schema.recipe.recipe import RecipeLastMade, RecipeSummary
+from mealie.services.household_services import meal_service
 from mealie.services.scheduler.tasks.create_timeline_events import create_mealplan_timeline_events
 from tests.utils import api_routes
 from tests.utils.factories import random_int, random_string
@@ -348,3 +350,63 @@ def test_mealplan_event_subject_is_translated(api_client: TestClient, unique_use
 
     expected3 = f"{unique_user.full_name} made this for lunch"
     assert event3["subject"] == expected3, f"expected en-US fallback {expected3!r}, got {event3['subject']!r}"
+
+
+def test_planned_meal_marks_each_of_its_recipes_as_made(api_client: TestClient, unique_user: TestUser):
+    recipes: list[RecipeSummary] = []
+    for _ in range(2):
+        response = api_client.post(
+            api_routes.recipes, json={"name": random_string(length=25)}, headers=unique_user.token
+        )
+        assert response.status_code == 201
+        response = api_client.get(api_routes.recipes_slug(response.json()), headers=unique_user.token)
+        recipes.append(RecipeSummary.model_validate(response.json()))
+
+    meal_data = {
+        "name": random_string(),
+        "servings": 4,
+        "items": [{"itemType": "recipe", "recipeId": str(recipe.id)} for recipe in recipes],
+    }
+    response = api_client.post(api_routes.households_meals, json=meal_data, headers=unique_user.token)
+    assert response.status_code == 201
+    meal_id = response.json()["id"]
+
+    today = datetime.now(tzlocal()).date().isoformat()
+    plan = {"date": today, "entryType": "lunch", "mealId": meal_id}
+    response = api_client.post(api_routes.households_mealplans, json=plan, headers=unique_user.token)
+    assert response.status_code == 201
+
+    create_mealplan_timeline_events()
+
+    for recipe in recipes:
+        params = {"queryFilter": f"recipe_id={recipe.id}"}
+        response = api_client.get(api_routes.recipes_timeline_events, params=params, headers=unique_user.token)
+        # recipes also get a system event when they are created
+        events = [e for e in response.json()["items"] if "lunch" in e["subject"].lower()]
+        assert len(events) == 1
+
+        response = api_client.get(
+            api_routes.households_self_recipes_recipe_slug(recipe.slug), headers=unique_user.token
+        )
+        assert parse_dt(response.json()["lastMade"]).date() == datetime.now(UTC).date()
+
+
+def test_meal_that_cannot_be_expanded_does_not_stop_the_task(
+    api_client: TestClient, unique_user: TestUser, monkeypatch: pytest.MonkeyPatch
+):
+    recipe, initial_event_count = _create_recipe_and_mealplan(api_client, unique_user, "dinner")
+
+    meal_data = {"name": random_string(), "servings": 4, "items": [{"itemType": "note", "note": "x"}]}
+    response = api_client.post(api_routes.households_meals, json=meal_data, headers=unique_user.token)
+    assert response.status_code == 201
+    plan = {"date": datetime.now(tzlocal()).date().isoformat(), "entryType": "lunch", "mealId": response.json()["id"]}
+    response = api_client.post(api_routes.households_mealplans, json=plan, headers=unique_user.token)
+    assert response.status_code == 201
+
+    # the meal saved fine, so make its expansion fail now
+    monkeypatch.setattr(meal_service, "MAX_ENTRIES", 0)
+    create_mealplan_timeline_events()
+
+    params = {"queryFilter": f"recipe_id={recipe.id}"}
+    response = api_client.get(api_routes.recipes_timeline_events, params=params, headers=unique_user.token)
+    assert len(response.json()["items"]) == initial_event_count + 1

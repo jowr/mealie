@@ -246,3 +246,19 @@ def test_ical_token_requires_manage_household(api_client: TestClient, user_tuple
     assert api_client.post(api_routes.households_mealplans_ical, headers=member.token).status_code == 403
     assert api_client.delete(api_routes.households_mealplans_ical, headers=member.token).status_code == 403
     assert get_feed(api_client, token).status_code == 200
+
+
+def test_ical_feed_uses_the_meal_name(api_client: TestClient, unique_user_fn_scoped: TestUser):
+    user = unique_user_fn_scoped
+    meal_name = random_string()
+    response = api_client.post(api_routes.households_meals, json={"name": meal_name, "servings": 4}, headers=user.token)
+    assert response.status_code == 201
+
+    create_entry(api_client, user, date=JULY_1, entry_type="dinner", meal_id=response.json()["id"])
+
+    feed = unfold(get_feed(api_client, enable_feed(api_client, user)).text)
+    assert f"SUMMARY:Dinner: {meal_name}\r\n" in feed
+
+    # a meal is not a note, so it stays when notes are left out
+    feed = unfold(get_feed(api_client, enable_feed(api_client, user), {"include_notes": False}).text)
+    assert f"SUMMARY:Dinner: {meal_name}\r\n" in feed

@@ -44,8 +44,26 @@ export function useShoppingListRecipes(
     }
   }
 
+  // takes back exactly what the meal added; the backend subtracts the stored contributions
+  async function removeMealReferenceFromList(referenceId: string) {
+    if (!shoppingList.value || recipeReferenceLoading.value) {
+      return;
+    }
+
+    loadingCounter.value += 1;
+    recipeReferenceLoading.value = true;
+    const { data } = await userApi.shopping.lists.removeMeal(shoppingList.value.id, referenceId);
+    recipeReferenceLoading.value = false;
+    loadingCounter.value -= 1;
+
+    if (data) {
+      refresh();
+    }
+  }
+
   return {
     addRecipeReferenceToList,
     removeRecipeReferenceToList,
+    removeMealReferenceFromList,
   };
 }

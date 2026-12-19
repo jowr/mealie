@@ -4,6 +4,7 @@ from dateutil.tz import tzlocal
 from pydantic import UUID4
 from sqlalchemy.orm import Session
 
+from mealie.core import root_logger
 from mealie.db.db_setup import session_context
 from mealie.repos.all_repositories import get_repositories
 from mealie.schema.household.household import HouseholdRecipeUpdate
@@ -20,6 +21,9 @@ from mealie.services.event_bus_service.event_types import (
     EventTypes,
 )
 from mealie.services.household_services.household_service import HouseholdService
+from mealie.services.household_services.meal_service import MealExpansionError, MealService
+
+logger = root_logger.get_logger()
 
 
 def _create_mealplan_timeline_events_for_household(
@@ -27,6 +31,7 @@ def _create_mealplan_timeline_events_for_household(
 ) -> None:
     repos = get_repositories(session, group_id=group_id, household_id=household_id)
     household_service = HouseholdService(group_id, household_id, repos)
+    meal_service = MealService(repos)
     event_bus_service = EventBusService(session=session)
 
     timeline_events_to_create: list[RecipeTimelineEventCreate] = []
@@ -35,9 +40,34 @@ def _create_mealplan_timeline_events_for_household(
 
     local_tz = tzlocal()
     today = event_time.astimezone(local_tz).date()
+
+    def queue_recipe_made(recipe: RecipeSummary, event_subject: str, user_id: UUID4) -> None:
+        household_to_recipe = household_service.get_household_recipe(recipe.slug)
+        last_made = household_to_recipe.last_made if household_to_recipe else None
+        last_made_date = last_made.astimezone(local_tz).date() if last_made else None
+
+        # the recipe was already marked as made today, either manually or by a previous run
+        if last_made_date == today:
+            return
+
+        if (not last_made_date or last_made_date < today) and recipe.id not in recipes_to_update:
+            recipes_to_update[recipe.id] = recipe
+
+        timeline_events_to_create.append(
+            RecipeTimelineEventCreate(
+                user_id=user_id,
+                subject=event_subject,
+                event_type=TimelineEventType.info,
+                timestamp=event_time,
+                recipe_id=recipe.id,
+            )
+        )
+
+        recipe_id_to_slug_map[recipe.id] = recipe.slug
+
     mealplans = repos.meals.get_today(tz=local_tz)
     for mealplan in mealplans:
-        if not (mealplan.recipe and mealplan.user_id):
+        if not (mealplan.user_id and (mealplan.recipe or mealplan.meal_id)):
             continue
 
         user = repos.users.get_one(mealplan.user_id)
@@ -52,28 +82,18 @@ def _create_mealplan_timeline_events_for_household(
         else:
             event_subject = f"recipe.made-this-for-{mealplan.entry_type.value}|{user.full_name}"
 
-        household_to_recipe = household_service.get_household_recipe(mealplan.recipe.slug)
-        last_made = household_to_recipe.last_made if household_to_recipe else None
-        last_made_date = last_made.astimezone(local_tz).date() if last_made else None
-
-        # the recipe was already marked as made today, either manually or by a previous run
-        if last_made_date == today:
-            continue
-
-        if (not last_made_date or last_made_date < today) and mealplan.recipe_id not in recipes_to_update:
-            recipes_to_update[mealplan.recipe_id] = mealplan.recipe
-
-        timeline_events_to_create.append(
-            RecipeTimelineEventCreate(
-                user_id=user.id,
-                subject=event_subject,
-                event_type=TimelineEventType.info,
-                timestamp=event_time,
-                recipe_id=mealplan.recipe_id,
-            )
-        )
-
-        recipe_id_to_slug_map[mealplan.recipe_id] = mealplan.recipe.slug
+        if mealplan.recipe:
+            queue_recipe_made(mealplan.recipe, event_subject, user.id)
+        elif mealplan.meal_id:
+            # every recipe of a planned meal counts as made
+            try:
+                expanded = meal_service.expand(mealplan.meal_id, mealplan.meal_servings)
+            except MealExpansionError as e:
+                # one broken meal must not stop the task for everyone else
+                logger.error(f"Could not expand meal {mealplan.meal_id} of plan entry {mealplan.id}: {e}")
+                continue
+            for expanded_recipe in expanded.recipes:
+                queue_recipe_made(expanded_recipe.recipe, event_subject, user.id)
 
     if not timeline_events_to_create:
         return

@@ -1,9 +1,17 @@
 <template>
   <RecipeDialogAddToShoppingList
-    v-model="shoppingListDialog"
+    v-model="addToList.recipeDialogOpen"
     :recipes="recipes"
-    :shopping-lists="shoppingLists"
-    @list-created="addShoppingList"
+    :meals="meals"
+    :shopping-lists="addToList.recipeLists"
+    @list-created="addToList.addRecipeList"
+  />
+  <MealDialogAddToShoppingList
+    v-model="addToList.mealDialogOpen"
+    :lists="addToList.mealLists ?? []"
+    :text="$t('meal-plan.add-meals-to-list', meals.length)"
+    :loading="addToList.adding"
+    @select="addToList.addMealsOnly"
   />
   <GroupMealPlanEntryDialog
     v-model="dialog.open"
@@ -37,8 +45,8 @@
               text: endDate ? $t('meal-plan.add-week-to-list') : $t('meal-plan.add-day-to-list'),
               icon: $globals.icons.cartCheck,
               event: 'shopping-list',
-              loading: addAllLoading,
-              disabled: !props.recipes.length,
+              loading: addToList.loading,
+              disabled: !addToList.hasEntries,
             },
             ...commonButtons,
             ...inlineButtons,
@@ -53,12 +61,16 @@
 <script setup lang="ts">
 import { format } from "date-fns";
 import { useUserApi } from "~/composables/api";
-import { useAddToShoppingListDialog } from "~/composables/shopping-list-page/use-add-to-shopping-list-dialog";
+import MealDialogAddToShoppingList from "~/components/Domain/Meal/MealDialogAddToShoppingList.vue";
+import { useAddPlanToShoppingList } from "~/composables/meals/use-add-plan-to-shopping-list";
+import type { MealToAdd } from "~/composables/meals/use-add-meal-to-shopping-list";
 import type { ScaledRecipe } from "~/composables/use-group-mealplan";
 import type { PlanEntryType, PlanEntryOut } from "~/lib/api/types/meal-plan";
 
 interface Props {
   recipes?: ScaledRecipe[];
+  /** Planned meals, added to a list through the meal route */
+  meals?: MealToAdd[];
   day: Date;
   /** Set for a week, whose meals aren't planned for a specific day */
   endDate?: Date | null;
@@ -66,15 +78,18 @@ interface Props {
   inlineActions?: boolean;
 }
 
-const { open: shoppingListDialog, shoppingLists, addAllLoading, addAllToList, addShoppingList } = useAddToShoppingListDialog();
 const { $globals } = useNuxtApp();
 const i18n = useI18n();
 const api = useUserApi();
 const props = withDefaults(defineProps<Props>(), {
   recipes: () => [],
+  meals: () => [],
   endDate: null,
   meal: () => ({}),
 });
+
+// reactive() unwraps the refs, so the template reads and sets them without .value
+const addToList = reactive(useAddPlanToShoppingList(() => ({ recipes: props.recipes, meals: props.meals })));
 
 const commonButtons = [
   {
@@ -167,6 +182,6 @@ const bindings = {
   onRandomSnack: () => randomMeal(props.day, "snack"),
   onRandomDrink: () => randomMeal(props.day, "drink"),
   onRandomDessert: () => randomMeal(props.day, "dessert"),
-  onShoppingList: addAllToList,
+  onShoppingList: addToList.start,
 };
 </script>

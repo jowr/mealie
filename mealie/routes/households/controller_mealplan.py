@@ -1,9 +1,11 @@
 from datetime import date
 from functools import cached_property
+from typing import cast
 from uuid import UUID
 
 from dateutil.tz import tzlocal
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import UUID4
 
 from mealie.core.exceptions import MealPlanEntriesChanged, mealie_registered_exceptions
 from mealie.repos.all_repositories import get_repositories
@@ -28,6 +30,7 @@ from mealie.services.event_bus_service.event_types import (
     EventOperation,
     EventTypes,
 )
+from mealie.services.household_services.meal_service import MealService
 from mealie.services.query_filter.builder import QueryFilterBuilder
 
 router = APIRouter(prefix="/households/mealplans", tags=["Households: Meal Plans"])
@@ -54,6 +57,18 @@ class GroupMealplanController(BaseCrudController):
     def _require_group_recipe(self, recipe_id: UUID | None) -> None:
         if recipe_id is not None and self.group_recipes.get_one(recipe_id, "id") is None:
             raise not_found()
+
+    def _require_household_meal(self, meal_id: UUID | None) -> None:
+        if meal_id is not None and self.repos.household_meals.get_one(meal_id) is None:
+            raise not_found()
+
+    @cached_property
+    def meal_service(self) -> MealService:
+        return MealService(self.repos)
+
+    def _validate_meal_changes(self, data: PlanEntryCreate) -> None:
+        if data.meal_changes:  # the schema clears the changes of an entry without a meal
+            self.meal_service.validate_plan_changes(cast(UUID4, data.meal_id), data.meal_changes)
 
     def _translated_entry_type(self, entry_type) -> str:
         value = getattr(entry_type, "value", entry_type)
@@ -144,6 +159,8 @@ class GroupMealplanController(BaseCrudController):
     @router.post("", response_model=PlanEntryOut, status_code=201)
     def create_one(self, data: PlanEntryCreate):
         self._require_group_recipe(data.recipe_id)
+        self._require_household_meal(data.meal_id)
+        self._validate_meal_changes(data)
         data = mapper.cast(data, PlanEntrySave, group_id=self.group_id, user_id=self.user.id)
         result = self.mixins.create_one(data)
 
@@ -242,6 +259,8 @@ class GroupMealplanController(BaseCrudController):
     @router.put("/{item_id}", response_model=PlanEntryOut)
     def update_one(self, item_id: int, data: PlanEntryUpdate):
         self._require_group_recipe(data.recipe_id)
+        self._require_household_meal(data.meal_id)
+        self._validate_meal_changes(data)
         result = self.mixins.update_one(data, item_id)
 
         self.publish_event(

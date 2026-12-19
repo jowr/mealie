@@ -1,6 +1,7 @@
 import { BaseCRUDAPI } from "../base/base-clients";
 import type { ApiRequestInstance } from "~/lib/api/types/non-generated";
 import type {
+  ShoppingListAddMealParams,
   ShoppingListAddRecipeParamsBulk,
   ShoppingListCreate,
   ShoppingListItemCreate,
@@ -19,6 +20,8 @@ const routes = {
   shoppingListsId: (id: string) => `${prefix}/households/shopping/lists/${id}`,
   shoppingListIdAddRecipe: (id: string) => `${prefix}/households/shopping/lists/${id}/recipe`,
   shoppingListIdRemoveRecipe: (id: string, recipeId: string) => `${prefix}/households/shopping/lists/${id}/recipe/${recipeId}/delete`,
+  shoppingListIdAddMeal: (id: string) => `${prefix}/households/shopping/lists/${id}/meal`,
+  shoppingListIdRemoveMeal: (id: string, referenceId: string) => `${prefix}/households/shopping/lists/${id}/meal/${referenceId}/delete`,
   shoppingListIdMissingConversions: (id: string) => `${prefix}/households/shopping/lists/${id}/missing-conversions`,
   shoppingListIdConsolidate: (id: string) => `${prefix}/households/shopping/lists/${id}/consolidate`,
   shoppingListIdUpdateLabelSettings: (id: string) => `${prefix}/households/shopping/lists/${id}/label-settings`,
@@ -38,6 +41,14 @@ export class ShoppingListsApi extends BaseCRUDAPI<ShoppingListCreate, ShoppingLi
 
   async removeRecipe(itemId: string, recipeId: string, recipeDecrementQuantity = 1) {
     return await this.requests.post(routes.shoppingListIdRemoveRecipe(itemId, recipeId), { recipeDecrementQuantity });
+  }
+
+  async addMeal(itemId: string, data: ShoppingListAddMealParams) {
+    return await this.requests.post<ShoppingListOut>(routes.shoppingListIdAddMeal(itemId), data);
+  }
+
+  async removeMeal(itemId: string, referenceId: string) {
+    return await this.requests.post<ShoppingListOut>(routes.shoppingListIdRemoveMeal(itemId, referenceId), {});
   }
 
   async getMissingConversions(itemId: string) {
