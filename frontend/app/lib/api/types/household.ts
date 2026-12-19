@@ -352,6 +352,7 @@ export interface IngredientFoodOut {
     [k: string]: unknown;
   } | null;
   labelId: string | null;
+  shoppingUnitId: string | null;
   aliases: IngredientFoodAlias[];
   substitutions: IngredientFoodSubstitution[];
   householdsWithIngredientFood: string[];
@@ -388,6 +389,7 @@ export interface IngredientFoodCreate {
     [k: string]: unknown;
   } | null;
   labelId?: string | null;
+  shoppingUnitId?: string | null;
   aliases?: IngredientFoodAliasCreate[];
   substitutions?: IngredientFoodSubstitutionCreate[];
   householdsWithIngredientFood?: string[];
@@ -661,6 +663,10 @@ export interface ShoppingListItemsCollectionOut {
   createdItems: ShoppingListItemOut[];
   updatedItems: ShoppingListItemOut[];
   deletedItems: ShoppingListItemOut[];
+}
+export interface ShoppingListMissingConversionOut {
+  food: IngredientFoodOut;
+  units: (IngredientUnitOut | null)[];
 }
 export interface ShoppingListMultiPurposeLabelCreate {
   shoppingListId: string;

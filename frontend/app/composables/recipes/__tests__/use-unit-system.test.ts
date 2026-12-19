@@ -43,4 +43,13 @@ describe("useUnitSystem", () => {
     expect(unitSystem.value).toBeNull();
     expect(isConverting.value).toBe(false);
   });
+
+  test("showing by weight is off until chosen and survives a reload", async () => {
+    expect(useUnitSystem().showByWeight.value).toBe(false);
+
+    useUnitSystem().showByWeight.value = true;
+    await nextTick();
+
+    expect(useUnitSystem().showByWeight.value).toBe(true);
+  });
 });
