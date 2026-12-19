@@ -1,7 +1,7 @@
 """add token endpoint auth method and external id to users
 
 Revision ID: c7d2e5f8a1b3
-Revises: a136609cde0f
+Revises: a5f3c9d2b8e1
 Create Date: 2026-12-14 00:00:00.000000
 
 """
@@ -11,7 +11,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "c7d2e5f8a1b3"
-down_revision: str | None = "a136609cde0f"
+down_revision: str | None = "a5f3c9d2b8e1"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 
