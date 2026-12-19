@@ -87,6 +87,7 @@ export function makeIngredientFood(overrides: Partial<IngredientFoodOut> = {}): 
     description: "",
     extras: null,
     labelId: null,
+    shoppingUnitId: null,
     aliases: [],
     substitutions: [],
     householdsWithIngredientFood: [],

@@ -8,6 +8,7 @@ import { TagsAPI } from "./user/organizer-tags";
 import { UtilsAPI } from "./user/utils";
 import { FoodAPI } from "./user/recipe-foods";
 import { UnitAPI } from "./user/recipe-units";
+import { FoodUnitConversionAPI } from "./user/recipe-food-unit-conversions";
 import { CookbookAPI } from "./user/group-cookbooks";
 import { GroupRecipeActionsAPI } from "./user/group-recipe-actions";
 import { WebhooksAPI } from "./user/group-webhooks";
@@ -36,6 +37,7 @@ export class UserApiClient {
   public utils: UtilsAPI;
   public foods: FoodAPI;
   public units: UnitAPI;
+  public foodUnitConversions: FoodUnitConversionAPI;
   public cookbooks: CookbookAPI;
   public groupRecipeActions: GroupRecipeActionsAPI;
   public groupWebhooks: WebhooksAPI;
@@ -60,6 +62,7 @@ export class UserApiClient {
     this.categories = new CategoriesAPI(requests);
     this.tags = new TagsAPI(requests);
     this.units = new UnitAPI(requests);
+    this.foodUnitConversions = new FoodUnitConversionAPI(requests);
     this.foods = new FoodAPI(requests);
     this.tools = new ToolsApi(requests);
 

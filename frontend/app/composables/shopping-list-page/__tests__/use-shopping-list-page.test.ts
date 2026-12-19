@@ -5,10 +5,11 @@ import * as vue from "vue";
 
 const addRecipes = vi.fn().mockResolvedValue({ data: true });
 const removeRecipe = vi.fn().mockResolvedValue(({ data: true }));
+const getMissingConversions = vi.fn().mockResolvedValue({ data: [] });
 
 vi.mock("~/composables/api", () => ({
   useUserApi: () => ({
-    shopping: { lists: { addRecipes, removeRecipe } },
+    shopping: { lists: { addRecipes, removeRecipe, getMissingConversions } },
   }),
 }));
 
@@ -17,6 +18,10 @@ const sorting = {
   sortListItems: vi.fn(),
   updateItemsByLabel: vi.fn(),
 };
+// the page now asks the shared conversion store, which would load from the real API client
+vi.mock("~/composables/store/use-food-unit-conversion-store", () => ({
+  useFoodUnitConversionStore: () => ({ actions: { createOne: vi.fn() } }),
+}));
 vi.mock("../sub-composables/use-shopping-list-sorting", () => ({
   useShoppingListSorting: () => sorting,
 }));

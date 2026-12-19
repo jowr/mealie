@@ -550,6 +550,7 @@
     "section-title": "Section Title",
     "servings": "Servings",
     "serves-amount": "Serves {amount}",
+    "show-by-weight": "Show by Weight",
     "show-nutrition-values": "Show Nutrition Values",
     "sodium-content": "Sodium",
     "step-index": "Step: {step}",
@@ -900,7 +901,14 @@
     "changes-not-saved": "Some changes couldn't be saved. They stay on this device and will be sent again.",
     "more-options": "More options",
     "fewer-options": "Fewer options",
-    "save-as-new-food": "Save \"{text}\" as a new food"
+    "save-as-new-food": "Save \"{text}\" as a new food",
+    "combine-banner": "Some items could be combined",
+    "combine-banner-action": "Add Conversions",
+    "conversion-dialog-title": "Combine Items",
+    "conversion-progress": "{current} of {total}",
+    "conversion-question": "How much is 1 {unit} of {food}?",
+    "conversion-question-no-unit": "How much is 1 {food}?",
+    "conversion-skip": "Skip"
   },
   "sidebar": {
     "backups": "Backups",
@@ -1038,7 +1046,9 @@
       "substitutions": "Substitutions",
       "manage-substitutions": "Manage Substitutions",
       "substitution-dialog-text": "Suggest foods that can be used in place of {food}. A substitution can be a food, a note, or both.",
-      "reverse-substitution-add": "Also use {food} in place of {substitute}"
+      "reverse-substitution-add": "Also use {food} in place of {substitute}",
+      "shopping-unit": "Shopping Unit",
+      "shopping-unit-hint": "Items of this food are converted to this unit on shopping lists when the units convert."
     },
     "units": {
       "seed-dialog-text": "Seed the database with common units based on your local language.",
@@ -1068,6 +1078,14 @@
         "gram": "gram",
         "kilogram": "kilogram"
       }
+    },
+    "food-unit-conversions": {
+      "title": "Food Unit Conversions",
+      "create": "Create Conversion",
+      "edit": "Edit Conversion",
+      "piece": "Piece (no unit)",
+      "unit-hint": "Leave empty for one piece of the food, such as 1 onion.",
+      "seed-dialog-text": "Seed the database with typical weights of common foods, such as 1 clove of garlic or 1 onion, based on your local language. Conversions you already have are kept."
     },
     "labels": {
       "edit-label": "Edit Label",

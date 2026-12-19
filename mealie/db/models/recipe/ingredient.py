@@ -113,6 +113,8 @@ class IngredientUnitModel(SqlAlchemyBase, BaseMixins):
     unit_conversions: Mapped[list[IngredientFoodUnitConversionModel]] = orm.relationship(
         "IngredientFoodUnitConversionModel", back_populates="unit", cascade="all, delete, delete-orphan"
     )
+    # not a foreign key cascade, since SQLite does not enforce those: deleting the unit clears the foods' shopping unit
+    shopping_unit_foods: Mapped[list[IngredientFoodModel]] = orm.relationship("IngredientFoodModel")
 
     # Standardization
     standard_quantity: FilterableColumn[float | None] = mapped_column(Float)
@@ -264,6 +266,9 @@ class IngredientFoodModel(SqlAlchemyBase, BaseMixins):
     )
 
     label_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("multi_purpose_labels.id"), index=True)
+    shopping_unit_id: FilterableColumn[GUID | None] = mapped_column(
+        GUID, ForeignKey("ingredient_units.id", ondelete="SET NULL"), index=True
+    )
     label: Mapped[MultiPurposeLabel | None] = orm.relationship(MultiPurposeLabel, uselist=False, back_populates="foods")
 
     # Automatically updated by sqlalchemy event, do not write to this manually
@@ -393,6 +398,14 @@ class IngredientFoodUnitConversionModel(SqlAlchemyBase, BaseMixins):
     __tablename__ = "ingredient_food_unit_conversions"
     __table_args__ = (
         sa.UniqueConstraint("food_id", "unit_id", name="ingredient_food_unit_conversions_food_id_unit_id_key"),
+        # the unique constraint above ignores a NULL unit_id, so one piece conversion per food needs its own index
+        sa.Index(
+            "ix_ingredient_food_unit_conversions_piece",
+            "food_id",
+            unique=True,
+            sqlite_where=sa.text("unit_id IS NULL"),
+            postgresql_where=sa.text("unit_id IS NULL"),
+        ),
     )
 
     id: FilterableColumn[GUID] = mapped_column(GUID, primary_key=True, default=GUID.generate)
@@ -400,8 +413,11 @@ class IngredientFoodUnitConversionModel(SqlAlchemyBase, BaseMixins):
     group_id: FilterableColumn[GUID] = mapped_column(GUID, ForeignKey("groups.id"), nullable=False, index=True)
     food_id: FilterableColumn[GUID] = mapped_column(GUID, ForeignKey("ingredient_foods.id"), nullable=False, index=True)
     food: Mapped[IngredientFoodModel] = orm.relationship("IngredientFoodModel", back_populates="unit_conversions")
-    unit_id: FilterableColumn[GUID] = mapped_column(GUID, ForeignKey("ingredient_units.id"), nullable=False, index=True)
-    unit: Mapped[IngredientUnitModel] = orm.relationship("IngredientUnitModel", back_populates="unit_conversions")
+    # no unit means one piece of the food, as in "2 onions"
+    unit_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("ingredient_units.id"), index=True)
+    unit: Mapped[IngredientUnitModel | None] = orm.relationship(
+        "IngredientUnitModel", back_populates="unit_conversions"
+    )
 
     standard_quantity: FilterableColumn[float] = mapped_column(Float, nullable=False)
     standard_unit: FilterableColumn[str] = mapped_column(String, nullable=False)

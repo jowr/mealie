@@ -8,7 +8,8 @@ from mealie.schema.response.pagination import PaginationBase
 
 class FoodUnitConversionCreate(MealieModel):
     food_id: UUID4
-    unit_id: UUID4
+    unit_id: UUID4 | None = None
+    """None means one piece of the food, as in '2 onions'"""
     standard_quantity: float = Field(gt=0)
     standard_unit: StandardizedUnitType
 

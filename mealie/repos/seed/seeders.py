@@ -1,9 +1,11 @@
+import json
 import pathlib
 from collections.abc import Generator
 from functools import cached_property
 
 from mealie.lang.locale_config import resolve_food_plural, resolve_plural
 from mealie.schema.labels import MultiPurposeLabelOut, MultiPurposeLabelSave
+from mealie.schema.recipe.recipe_food_unit_conversion import FoodUnitConversionSave
 from mealie.schema.recipe.recipe_ingredient import (
     IngredientFoodOut,
     IngredientFoodSave,
@@ -148,3 +150,73 @@ class IngredientFoodsSeeder(AbstractSeeder):
                     self.repos.ingredient_foods.create(food)
                 except Exception as e:
                     self.logger.error(e)
+
+
+class FoodUnitConversionsSeeder(AbstractSeeder):
+    """
+    Seeds a starter set of food unit conversions, such as 1 onion = 150 g.
+
+    The rows name foods and units by their seed keys, so the names come from the locale files.
+    A conversion that the group already has is kept as it is.
+    """
+
+    @classmethod
+    def get_file(cls, locale: str | None = None) -> pathlib.Path:
+        # one file for every locale, since the rows use seed keys rather than names
+        return cls.resources / "food_unit_conversions" / "conversions.json"
+
+    def food_names(self, locale: str | None) -> dict[str, str]:
+        """Map food seed keys to names; keys missing from the locale fall back to en-US"""
+        names: dict[str, str] = {}
+        for file_locale in (self.source_locale, locale):
+            for label in self.load_file(IngredientFoodsSeeder.get_file(file_locale)).values():
+                names.update({key: food["name"] for key, food in label["foods"].items()})
+        return names
+
+    def unit_names(self, locale: str | None) -> dict[str, str]:
+        """Map unit seed keys to names; keys missing from the locale fall back to en-US"""
+        names: dict[str, str] = {}
+        for file_locale in (self.source_locale, locale):
+            for key, unit in self.load_file(IngredientUnitsSeeder.get_file(file_locale)).items():
+                names[key] = unit["name"]
+        return names
+
+    def seed(self, locale: str | None = None) -> None:
+        self.logger.info("Seeding Food Unit Conversions")
+        food_names = self.food_names(locale)
+        unit_names = self.unit_names(locale)
+
+        foods_by_name = {food.name: food for food in self.repos.ingredient_foods.get_all()}
+        units_by_name = {unit.name: unit for unit in self.repos.ingredient_units.get_all()}
+        existing = {
+            (conversion.food_id, conversion.unit_id) for conversion in self.repos.food_unit_conversions.get_all()
+        }
+
+        # the file is a list of rows, so it is not read with load_file, which expects a dict
+        rows: list[dict] = json.loads(self.get_file().read_text(encoding="utf-8"))
+        for row in rows:
+            # a row without a unit is a conversion for one piece of the food
+            food = foods_by_name.get(food_names.get(row["food"], ""))
+            unit = units_by_name.get(unit_names.get(row["unit"], "")) if row["unit"] else None
+            if food is None or (row["unit"] and unit is None):
+                self.logger.debug(f"Skipping conversion, food or unit not in group: {row['food']} / {row['unit']}")
+                continue
+
+            key = (food.id, unit.id if unit else None)
+            if key in existing:
+                continue
+
+            # add the key now too, so a row repeated in the file is not created twice
+            existing.add(key)
+            try:
+                self.repos.food_unit_conversions.create(
+                    FoodUnitConversionSave(
+                        group_id=self.repos.group_id,
+                        food_id=food.id,
+                        unit_id=key[1],
+                        standard_quantity=row["quantity"],
+                        standard_unit=row["standard_unit"],
+                    )
+                )
+            except Exception as e:
+                self.logger.error(e)

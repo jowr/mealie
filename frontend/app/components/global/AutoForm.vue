@@ -136,6 +136,29 @@
               validate-on="input"
             />
 
+            <!-- Searchable Select -->
+            <v-autocomplete
+              v-else-if="inputField.type === fieldTypes.AUTOCOMPLETE"
+              v-model="model[inputField.varName]"
+              :readonly="fieldState[inputField.varName]?.readonly"
+              :disabled="fieldState[inputField.varName]?.disabled"
+              variant="solo-filled"
+              flat
+              :label="inputField.label"
+              :name="inputField.varName"
+              :items="inputField.options"
+              :custom-filter="normalizeFilter"
+              item-title="text"
+              :item-value="inputField.selectReturnValue || 'text'"
+              :return-object="false"
+              :clearable="inputField.clearable"
+              :hint="inputField.hint"
+              density="comfortable"
+              persistent-hint
+              :rules="!(inputField.disableUpdate && updateMode) ? inputField.rules || [] : []"
+              validate-on="input"
+            />
+
             <!-- Color Picker -->
             <div
               v-else-if="inputField.type === fieldTypes.COLOR"
@@ -153,6 +176,7 @@
 
 <script lang="ts" setup>
 import { fieldTypes } from "@/composables/forms";
+import { normalizeFilter } from "~/composables/use-utils";
 import type { AutoFormItems } from "~/types/auto-forms";
 
 // Use defineModel for v-model

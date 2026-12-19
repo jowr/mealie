@@ -6,6 +6,7 @@ type FormFieldType
     | "number"
     | "list"
     | "select"
+    | "autocomplete"
     | "object"
     | "boolean"
     | "color"
@@ -40,6 +41,7 @@ export interface FormField {
   numberInputConfig?: FormFieldNumberInputConfig;
   options?: FormSelectOption[];
   selectReturnValue?: "text" | "value";
+  clearable?: boolean;
 }
 
 export type AutoFormItems = FormField[];
