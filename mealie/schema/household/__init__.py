@@ -70,6 +70,8 @@ from .household_preferences import (
 from .household_statistics import HouseholdStatistics
 from .invite_token import EmailInvitation, EmailInvitationResponse, InviteTokenCreate, InviteTokenOut, InviteTokenSave
 from .meal import (
+    MealChange,
+    MealChangeOp,
     MealCreate,
     MealExpanded,
     MealExpandedFood,
@@ -155,6 +157,8 @@ __all__ = [
     "InviteTokenOut",
     "InviteTokenSave",
     "SetPermissions",
+    "MealChange",
+    "MealChangeOp",
     "MealCreate",
     "MealExpanded",
     "MealExpandedFood",

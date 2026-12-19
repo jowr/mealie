@@ -1,8 +1,17 @@
 import datetime
 from enum import StrEnum
 from typing import Annotated, ClassVar, Self
+from uuid import uuid4
 
-from pydantic import UUID4, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    UUID4,
+    ConfigDict,
+    Field,
+    FieldSerializationInfo,
+    StringConstraints,
+    field_serializer,
+    model_validator,
+)
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import LoaderOption
 
@@ -21,6 +30,47 @@ class MealItemType(StrEnum):
     meal = "meal"
 
 
+class MealChangeOp(StrEnum):
+    remove = "remove"
+    set_quantity = "set_quantity"
+    replace = "replace"  # type: ignore[assignment]  # hides str.replace, which a meal change never needs
+    add = "add"
+
+
+class MealChange(MealieModel):
+    """One change to the ingredients of a recipe inside a meal."""
+
+    id: UUID4 = Field(default_factory=uuid4)
+    op: MealChangeOp
+    reference_id: UUID4 | None = None
+    """The reference_id of the recipe ingredient, or the id of an earlier add change"""
+    food_id: UUID4 | None = None
+    unit_id: UUID4 | None = None
+    quantity: float | None = Field(None, ge=0)
+    note: str | None = None
+
+    @model_validator(mode="after")
+    def check_op(self) -> Self:
+        """Require the fields of the operation."""
+        needed = {
+            MealChangeOp.remove: ["reference_id"],
+            MealChangeOp.set_quantity: ["reference_id", "quantity"],
+            MealChangeOp.replace: ["reference_id", "food_id"],
+            MealChangeOp.add: ["food_id"],
+        }[self.op]
+        for name in needed:
+            if getattr(self, name) is None:
+                raise ValueError(f"a {self.op} change needs {name}")
+        if self.op == MealChangeOp.add and self.quantity is None:
+            self.quantity = 1
+        return self
+
+
+def dump_changes(changes: list[MealChange], info: FieldSerializationInfo) -> list[dict]:
+    """Return changes as plain JSON, so they can be stored in a JSON column."""
+    return [change.model_dump(mode="json", by_alias=info.by_alias) for change in changes]
+
+
 class MealItemCreate(MealieModel):
     id: UUID4 | None = None
     item_type: MealItemType
@@ -31,6 +81,12 @@ class MealItemCreate(MealieModel):
     unit_id: UUID4 | None = None
     quantity: float | None = Field(None, ge=0)
     note: str | None = None
+    changes: list[MealChange] = []
+    """Changes to the recipe's ingredients; only for recipe items"""
+
+    @field_serializer("changes")
+    def _serialize_changes(self, changes: list[MealChange], info: FieldSerializationInfo) -> list[dict]:
+        return dump_changes(changes, info)
 
     @model_validator(mode="after")
     def check_item_type(self) -> Self:
@@ -53,6 +109,7 @@ class MealItemCreate(MealieModel):
 
         if self.item_type != MealItemType.recipe:
             self.recipe_id = None
+            self.changes = []
         if self.item_type != MealItemType.meal:
             self.child_meal_id = None
         if self.item_type != MealItemType.food:
@@ -136,7 +193,12 @@ class MealExpandedRecipe(MealieOutModel):
     recipe: RecipeSummary
     scale: float
     ingredients: list[RecipeIngredient]
-    """The recipe's own ingredients, unscaled"""
+    """The recipe's ingredients after the changes, unscaled"""
+    ingredient_states: dict[UUID4, str] = {}
+    """reference_id to "changed" or "added"; ingredients not listed are original"""
+    removed_ingredients: list[RecipeIngredient] = []
+    stale_changes: list[MealChange] = []
+    """Changes that matched no ingredient or named an unknown food or unit"""
 
 
 class MealExpandedFood(MealieOutModel):
@@ -154,3 +216,5 @@ class MealExpanded(MealieOutModel):
     recipes: list[MealExpandedRecipe] = []
     foods: list[MealExpandedFood] = []
     notes: list[str] = []
+    unmatched_change_item_ids: list[UUID4] = []
+    """Keys of the day's changes that matched no recipe item of the meal"""

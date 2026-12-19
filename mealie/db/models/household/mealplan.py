@@ -1,7 +1,7 @@
 import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Column, Date, Float, ForeignKey, Integer, String, Table, UniqueConstraint, orm
+from sqlalchemy import JSON, Column, Date, Float, ForeignKey, Integer, String, Table, UniqueConstraint, orm
 from sqlalchemy.ext.associationproxy import AssociationProxy, association_proxy
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -76,6 +76,7 @@ class GroupMealPlan(SqlAlchemyBase, BaseMixins):
 
     meal_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("meals.id", ondelete="CASCADE"), index=True)
     meal_servings: Mapped[float | None] = mapped_column(Float)
+    meal_changes: Mapped[dict | None] = mapped_column(JSON)  # MealChange lists by meal item id, as plain JSON
     meal: Mapped[Meal | None] = orm.relationship("Meal", back_populates="meal_entries", uselist=False)
 
     # the meal is set through meal_id, never through a payload

@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Float, ForeignKey, Integer, String, orm
+from sqlalchemy import JSON, Float, ForeignKey, Integer, String, orm
 from sqlalchemy.ext.orderinglist import ordering_list
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.orm.session import Session
@@ -57,6 +57,7 @@ class MealItem(SqlAlchemyBase, BaseMixins):
 
     quantity: Mapped[float | None] = mapped_column(Float)
     note: Mapped[str | None] = mapped_column(String)
+    changes: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # MealChange as plain JSON
 
     # the references are set through the id columns, never through a payload
     model_config = AutoInitOptions(exclude={"meal", "recipe", "child_meal", "food", "unit"})
