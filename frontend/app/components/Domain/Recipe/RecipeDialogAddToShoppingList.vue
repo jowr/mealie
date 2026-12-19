@@ -239,6 +239,8 @@
 import { toRefs } from "@vueuse/core";
 import { useUserApi } from "~/composables/api";
 import { useIngredientTextParser } from "~/composables/recipes";
+import { addMealsToList } from "~/composables/meals/use-add-meal-to-shopping-list";
+import type { MealToAdd } from "~/composables/meals/use-add-meal-to-shopping-list";
 import { useNewShoppingListForm } from "~/composables/shopping-list-page/use-add-to-shopping-list-dialog";
 import { alert } from "~/composables/use-toast";
 import { useShoppingListPreferences } from "~/composables/use-users/preferences";
@@ -273,10 +275,13 @@ export interface ShoppingListRecipeIngredientSection {
 interface Props {
   recipes?: RecipeWithScale[];
   shoppingLists?: ShoppingListSummary[];
+  /** Planned meals to add to the same list after the recipes, each through the meal route */
+  meals?: MealToAdd[];
 }
 const props = withDefaults(defineProps<Props>(), {
   recipes: undefined,
   shoppingLists: () => [],
+  meals: () => [],
 });
 
 const emit = defineEmits<{
@@ -529,15 +534,28 @@ async function addRecipesToList() {
   });
   const listId = selectedShoppingList.value.id;
   const { error } = await api.shopping.lists.addRecipes(listId, recipeData);
-  // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-  error
-    ? alert.error(i18n.t("recipe.failed-to-add-recipes-to-list"))
-    : alert.success(i18n.t("recipe.successfully-added-to-list"), null, {
+  // the meals follow only when the recipes went in, so a failed attempt can be repeated as a whole
+  const mealCount = error ? 0 : await addMealsToList(api, listId, props.meals);
+  const mealsMissed = error ? 0 : props.meals.length - mealCount;
+  if (error) {
+    alert.error(i18n.t("recipe.failed-to-add-recipes-to-list"));
+  }
+  else if (mealsMissed > 0) {
+    // the recipes are on the list now, so the dialog closes: a retry would add them a second time
+    alert.error(i18n.t("meal-plan.meals-not-added-to-list", mealsMissed));
+  }
+  else {
+    alert.success(
+      mealCount ? i18n.t("meal-plan.recipes-and-meals-added-to-list", mealCount) : i18n.t("recipe.successfully-added-to-list"),
+      null,
+      {
         action: {
           message: i18n.t("general.view"),
           onClick: () => router.push(`/shopping-lists/${listId ?? ""}`),
         },
-      });
+      },
+    );
+  }
 
   state.shoppingListDialog = false;
   state.shoppingListIngredientDialog = false;

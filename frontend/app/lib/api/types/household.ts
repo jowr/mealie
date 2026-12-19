@@ -7,6 +7,8 @@
 
 export type GroupRecipeActionType = "link" | "post";
 export type WebhookType = "mealplan";
+export type MealChangeOp = "remove" | "set_quantity" | "replace" | "add";
+export type MealItemType = "recipe" | "food" | "note" | "meal";
 
 export interface EmailInvitation {
   email: string;
@@ -280,16 +282,109 @@ export interface InviteTokenSave {
   householdId: string;
   token: string;
 }
-export interface SetPermissions {
-  userId: string;
-  canManageHousehold?: boolean;
-  canManage?: boolean;
-  canInvite?: boolean;
-  canOrganize?: boolean;
+export interface MealChange {
+  id?: string;
+  op: MealChangeOp;
+  referenceId?: string | null;
+  foodId?: string | null;
+  unitId?: string | null;
+  quantity?: number | null;
+  note?: string | null;
 }
-export interface ShoppingListAddRecipeParams {
-  recipeIncrementQuantity?: number;
-  recipeIngredients?: RecipeIngredient[] | null;
+export interface MealCreate {
+  name: string;
+  description?: string;
+  servings?: number;
+  items?: MealItemCreate[];
+}
+export interface MealItemCreate {
+  id?: string | null;
+  itemType: MealItemType;
+  scale?: number;
+  recipeId?: string | null;
+  childMealId?: string | null;
+  foodId?: string | null;
+  unitId?: string | null;
+  quantity?: number | null;
+  note?: string | null;
+  changes?: {
+    [k: string]: unknown;
+  }[];
+}
+export interface MealExpanded {
+  meal: MealSummary;
+  servings: number;
+  recipes: MealExpandedRecipe[];
+  foods: MealExpandedFood[];
+  notes: string[];
+  unmatchedChangeItemIds: string[];
+}
+export interface MealSummary {
+  id: string;
+  name: string;
+  description: string;
+  servings: number;
+}
+export interface MealExpandedRecipe {
+  mealItemId: string;
+  recipe: RecipeSummary;
+  scale: number;
+  ingredients: RecipeIngredient[];
+  ingredientStates: {
+    [k: string]: string;
+  };
+  removedIngredients: RecipeIngredient[];
+  staleChanges: MealChange[];
+}
+export interface RecipeSummary {
+  id: string;
+  userId: string;
+  householdId: string;
+  groupId: string;
+  name: string;
+  slug: string;
+  image: string | null;
+  recipeServings: number;
+  recipeYieldQuantity: number;
+  recipeYield: string | null;
+  totalTime: string | null;
+  prepTime: string | null;
+  performTime: string | null;
+  totalTimeSeconds: number | null;
+  prepTimeSeconds: number | null;
+  performTimeSeconds: number | null;
+  description: string | null;
+  recipeCategory: CategoryOut[];
+  tags: TagOut[];
+  tools: ToolOut[];
+  rating: number | null;
+  orgURL: string | null;
+  dateAdded: string | null;
+  dateUpdated: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+export interface CategoryOut {
+  id: string;
+  groupId: string;
+  name: string;
+  slug: string;
+  recipeCount: number;
+}
+export interface TagOut {
+  id: string;
+  groupId: string;
+  name: string;
+  slug: string;
+  recipeCount: number;
+}
+export interface ToolOut {
+  id: string;
+  groupId: string;
+  name: string;
+  slug: string;
+  recipeCount: number;
+  householdsWithTool: string[];
 }
 export interface RecipeIngredient {
   quantity?: number | null;
@@ -527,6 +622,73 @@ export interface RecipeIngredientSubstitution {
   note?: string | null;
   substituteFood?: IngredientFoodSummary | null;
 }
+export interface MealExpandedFood {
+  mealItemId: string;
+  food: IngredientFoodOut;
+  unit: IngredientUnitOut | null;
+  quantity: number;
+  note: string | null;
+}
+export interface MealItemOut {
+  id: string;
+  itemType: MealItemType;
+  scale: number;
+  recipeId: string | null;
+  childMealId: string | null;
+  foodId: string | null;
+  unitId: string | null;
+  quantity: number | null;
+  note: string | null;
+  changes: {
+    [k: string]: unknown;
+  }[];
+  position: number;
+  recipe: RecipeSummary | null;
+  food: IngredientFoodOut | null;
+  unit: IngredientUnitOut | null;
+  childMeal: MealSummary | null;
+}
+export interface MealOut {
+  id: string;
+  name: string;
+  description: string;
+  servings: number;
+  groupId: string;
+  householdId: string;
+  items: MealItemOut[];
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+export interface MealSave {
+  name: string;
+  description?: string;
+  servings?: number;
+  items?: MealItemCreate[];
+  groupId: string;
+  householdId: string;
+}
+export interface MealUpdate {
+  name: string;
+  description?: string;
+  servings?: number;
+  items?: MealItemCreate[];
+}
+export interface SetPermissions {
+  userId: string;
+  canManageHousehold?: boolean;
+  canManage?: boolean;
+  canInvite?: boolean;
+  canOrganize?: boolean;
+}
+export interface ShoppingListAddMealParams {
+  mealId: string;
+  servings?: number | null;
+  planEntryId?: number | null;
+}
+export interface ShoppingListAddRecipeParams {
+  recipeIncrementQuantity?: number;
+  recipeIngredients?: RecipeIngredient[] | null;
+}
 export interface ShoppingListAddRecipeParamsBulk {
   recipeIncrementQuantity?: number;
   recipeIngredients?: RecipeIngredient[] | null;
@@ -664,6 +826,12 @@ export interface ShoppingListItemsCollectionOut {
   updatedItems: ShoppingListItemOut[];
   deletedItems: ShoppingListItemOut[];
 }
+export interface ShoppingListMealRefOut {
+  id: string;
+  mealId: string | null;
+  mealName: string;
+  servings: number;
+}
 export interface ShoppingListMissingConversionOut {
   food: IngredientFoodOut;
   units: (IngredientUnitOut | null)[];
@@ -699,6 +867,7 @@ export interface ShoppingListOut {
   listItems: ShoppingListItemOut[];
   householdId: string;
   recipeReferences: ShoppingListRecipeRefOut[];
+  mealReferences: ShoppingListMealRefOut[];
   labelSettings: ShoppingListMultiPurposeLabelOut[];
 }
 export interface ShoppingListRecipeRefOut {
@@ -707,56 +876,6 @@ export interface ShoppingListRecipeRefOut {
   recipeId: string;
   recipeQuantity: number;
   recipe: RecipeSummary;
-}
-export interface RecipeSummary {
-  id: string;
-  userId: string;
-  householdId: string;
-  groupId: string;
-  name: string;
-  slug: string;
-  image: string | null;
-  recipeServings: number;
-  recipeYieldQuantity: number;
-  recipeYield: string | null;
-  totalTime: string | null;
-  prepTime: string | null;
-  performTime: string | null;
-  totalTimeSeconds: number | null;
-  prepTimeSeconds: number | null;
-  performTimeSeconds: number | null;
-  description: string | null;
-  recipeCategory: CategoryOut[];
-  tags: TagOut[];
-  tools: ToolOut[];
-  rating: number | null;
-  orgURL: string | null;
-  dateAdded: string | null;
-  dateUpdated: string | null;
-  createdAt: string | null;
-  updatedAt: string | null;
-}
-export interface CategoryOut {
-  id: string;
-  groupId: string;
-  name: string;
-  slug: string;
-  recipeCount: number;
-}
-export interface TagOut {
-  id: string;
-  groupId: string;
-  name: string;
-  slug: string;
-  recipeCount: number;
-}
-export interface ToolOut {
-  id: string;
-  groupId: string;
-  name: string;
-  slug: string;
-  recipeCount: number;
-  householdsWithTool: string[];
 }
 export interface ShoppingListRemoveRecipeParams {
   recipeDecrementQuantity?: number;
